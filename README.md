@@ -1,17 +1,22 @@
 # BeamLink for Android
 
+<a href="https://play.google.com/store/apps/details?id=com.getbeamlink"><img src="docs/google-play-badge.png" height="56" alt="Get it on Google Play"></a>
+
 See and control your Mac from your phone, and keep working in its terminals.
-This is the phone side of [BeamLink](https://getbeamlink.com); the Mac app must
-be installed and running on the Mac.
+This is the phone side of [BeamLink](https://getbeamlink.com). The
+[Mac app](https://github.com/beamlink-app/beamlink) must be installed and running
+on the Mac.
 
 The phone connects straight to the Mac over QUIC, on the same network or over
-Tailscale. There is no account and no screen relay. Only agent alerts that
-arrive while the app is closed go through a push relay, and their content is
-encrypted for the phone.
+Tailscale. There is no account and no screen relay. Only agent alerts go through
+a push service, and their content is encrypted for the phone.
 
 ## Install
 
-[Google Play](https://play.google.com/store/apps/details?id=com.getbeamlink)
+Get it on
+[Google Play](https://play.google.com/store/apps/details?id=com.getbeamlink).
+Free, for Android 8.0 or later. What changed in each version is in the
+[changelog](https://getbeamlink.com/changelog).
 
 ## Build from source
 
@@ -19,7 +24,8 @@ Requirements:
 
 - macOS (the MsQuic build script uses the macOS NDK toolchain)
 - JDK 17
-- Android SDK 37, NDK 28.2.13676358, CMake
+- Android SDK 37, NDK 28.2.13676358, CMake 3.22.1 (all from the SDK manager)
+- `cmake` on the `PATH`, for the MsQuic build script
 
 ```bash
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
@@ -51,6 +57,11 @@ Release signing is read from `keystore.properties` (`storeFile`,
 | `app/src/main/cpp/` | JNI bridge to MsQuic |
 | `beamlink-terminal/` | Terminal engine and view |
 | `docs/protocol/` | The protocol between the phone and the Mac |
+
+## Support
+
+BeamLink is free. If it helps you, you can
+[sponsor its development](https://github.com/sponsors/wjchoi87).
 
 ## License
 

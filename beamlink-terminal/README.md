@@ -34,10 +34,19 @@ machine, and the Android `TerminalView` that renders it and takes input.
   - the soft keyboard does not change the row count; the content is lifted so
     the cursor row stays visible, and touches/selection follow the lift;
   - small accessors (`getTermSession`, `backToBottom`, `getTextSizePx`, …).
-- `view/TerminalRenderer.java` — `renderComposingText` (inline IME preedit).
-- `view/ImeTextSync.java` — BeamLink-original.
-- `view/textselection/*` — copy-only selection menu.
-- Everything else is byte-identical to upstream.
+- `view/TerminalRenderer.java` — inline IME preedit (`renderComposingText`),
+  kitty images and search highlights.
+- `view/TerminalViewClient.java` — extra callbacks for host-routed scrolling,
+  history, taps and sideways drags.
+- `view/textselection/TextSelectionCursorController.java`,
+  `TextSelectionHandleView.java` — copy-only selection menu, and scrolling at the
+  edge while a handle is dragged over history.
+- `terminal/TerminalEmulator.java` — collects APC sequences and passes kitty
+  graphics commands on; exposes the cell size in pixels.
+- `terminal/TerminalBuffer.java` — `prependRows`, for loading older history.
+- `terminal/KittyGraphics.java`, `view/ImeTextSync.java`,
+  `view/TerminalHighlights.java` — written for BeamLink.
+- The other Java files are byte-identical to upstream.
 
 ## How BeamLink drives it
 
