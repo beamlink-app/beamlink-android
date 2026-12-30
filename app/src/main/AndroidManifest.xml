@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!--
+        Apps targeting SDK 37 (Android 17) lose implicit local network access:
+        without this, QUIC/UDP to a LAN host fails with EPERM. BeamLink only
+        ever connects to a Mac on the local network, so this is required for
+        the app to work at all on those devices.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+        Android 17 cuts an app's network about 5 s after it leaves the screen unless it
+        runs a foreground service. ScreenKeepAliveService (connectedDevice: the Mac is an
+        external device over the network) keeps a screen connection while the user is in
+        another app; terminal-only links are not kept. CHANGE_NETWORK_STATE is the
+        connectedDevice prerequisite.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locale_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.BeamLink">
+        <!-- singleTask: launcher icon and every notification intent reach the one
+             MainActivity (onNewIntent) instead of stacking a fresh instance that
+             starts on the home route (2026-11-18 owner report). -->
+        <!-- configChanges (2026-12-07 owner report "resume 시 앱이 죽고 처음부터 뜬다"):
+             before - only orientation/screenSize/screenLayout/keyboardHidden, so a resume that also
+             changed smallestScreenSize/density/keyboard/touchscreen/colorMode (S25 event log: relaunch
+             0x59b8) destroyed and recreated MainActivity, dropping the open screen and connection UI.
+             after - those are handled in place; Compose redraws from the new Configuration.
+             locale and uiMode are left out on purpose: language and night mode still recreate. -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|touchscreen|navigation|smallestScreenSize|density|colorMode"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Keeps a Mac screen connection while BeamLink is in the background (ends with the task). -->
+        <service
+            android:name=".ScreenKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"
+            android:stopWithTask="true" />
+        <!-- Agent alerts while the app is closed (FCM data messages, sealed by the Mac). -->
+        <service
+            android:name=".push.BeamLinkMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+    </application>
+
+</manifest>

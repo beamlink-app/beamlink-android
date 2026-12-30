@@ -1,0 +1,573 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BeamLink</string>
+    <string name="host_label">호스트</string>
+    <string name="host_hint">예: 192.168.1.100</string>
+    <string name="port_label">포트</string>
+    <string name="port_hint">8484</string>
+    <string name="fingerprint_label">지문</string>
+    <string name="fingerprint_hint">서버 지문</string>
+    <string name="connect_button">연결</string>
+    <string name="connecting_button">연결 중…</string>
+    <string name="connected_button">연결됨</string>
+    <string name="disconnect_button">연결 끊기</string>
+    <string name="surface_label">원격 영상 화면</string>
+    <string name="app_title">BeamLink</string>
+    <string name="app_subtitle">원격 제어</string>
+    <string name="connection_form_title">연결 설정</string>
+    <string name="status_disconnected">연결 안 됨</string>
+    <string name="status_connecting">연결 중…</string>
+    <string name="status_connected">연결됨</string>
+    <string name="status_error">연결 오류</string>
+    <string name="connection_info">연결 정보</string>
+    <string name="latency_label">지연</string>
+    <string name="settings_button">설정</string>
+
+    <!-- Settings screen -->
+    <string name="settings_title">설정</string>
+    <string name="perf_mode">성능 모드</string>
+    <string name="perf_mode_desc">Fast/Balanced/Quality 디코더 대상</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_install_title">Mac 호스트 설치</string>
+    <string name="onboarding_install_body">필요한 건 두 가지예요.\nMac 호스트와 이 앱.\n먼저 호스트를 설치하세요.</string>
+    <string name="onboarding_download">Mac 호스트 다운로드</string>
+    <string name="onboarding_already">이미 설치했어요</string>
+    <string name="onboarding_qr_title">QR 스캔으로 연결</string>
+    <string name="onboarding_qr_body">호스트를 실행하면 QR이 떠요.\n폰으로 QR을 스캔하세요.\nMac에 승인 창이 뜨면 허용하세요.</string>
+    <string name="onboarding_scan_qr">QR 스캔하기</string>
+
+    <!-- Home screen -->
+    <string name="home_install_banner">BeamLink 호스트 앱을 설치하세요</string>
+    <string name="home_install_banner_desc">연결할 Mac에 호스트 앱이 있어야 해요.</string>
+    <string name="download">다운로드</string>
+    <string name="install_download">Mac 호스트 다운로드</string>
+
+    <!-- Empty device list -->
+    <string name="empty_devices_title">아직 연결된 기기가 없어요</string>
+    <string name="empty_step1_title">Mac에 호스트 설치</string>
+    <string name="empty_step1_body">Mac에서 다운로드한 뒤 실행하면 QR이 떠요.</string>
+    <string name="empty_step2_title">QR 스캔해서 페어링</string>
+    <string name="empty_step2_body">아래 \'추가\' 또는 QR 스캔 버튼으로 연결하세요.</string>
+
+    <!-- QR scanner -->
+    <string name="qr_scan_title">BeamLink QR 스캔</string>
+    <string name="qr_cancel">QR 스캔 취소</string>
+    <string name="qr_place_hint">프레임 안에 BeamLink QR 코드를 맞춰주세요</string>
+    <string name="qr_invalid">잘못된 BeamLink QR 코드입니다</string>
+    <string name="qr_camera_permission_title">카메라 권한이 필요합니다</string>
+    <string name="qr_camera_permission_body">BeamLink가 페어링 QR 스캔을 위해 카메라 접근이 필요해요.</string>
+    <string name="qr_allow_camera">카메라 허용</string>
+    <string name="qr_no_qr">Mac 화면에 QR이 없나요? Mac 호스트를 먼저 설치하세요.</string>
+    <string name="cancel">취소</string>
+
+    <!-- File explorer -->
+    <string name="file_explorer_title">파일 탐색기</string>
+    <string name="new_folder">새 폴더</string>
+    <string name="create">만들기</string>
+    <string name="rename">이름 변경</string>
+    <string name="change">변경</string>
+    <string name="delete">삭제</string>
+    <string name="copy">복사</string>
+    <string name="copy_path">경로 복사</string>
+    <string name="cut">잘라내기</string>
+    <string name="paste">붙여넣기</string>
+    <string name="upload">업로드</string>
+    <string name="refresh">새로고침</string>
+    <string name="empty_folder">빈 폴더</string>
+    <string name="parent_folder">상위 폴더</string>
+    <string name="root_path_blocked">루트 경로는 탐색할 수 없습니다.</string>
+    <string name="list_folder_failed">폴더를 불러올 수 없습니다: %1$s</string>
+    <string name="select_all">전체 선택</string>
+    <string name="select_none">전체 해제</string>
+    <string name="deselect">선택 해제</string>
+    <string name="items_selected">%1$d개 선택</string>
+    <string name="show_hidden_files">숨김 파일 표시</string>
+    <string name="sort_by">정렬: %1$s</string>
+    <string name="sort_filter">정렬 및 필터</string>
+    <string name="sort_name">이름</string>
+    <string name="sort_modified">수정일</string>
+    <string name="sort_size">크기</string>
+    <string name="name">이름</string>
+    <string name="back">뒤로</string>
+    <string name="retry">다시 시도</string>
+    <string name="move">이동</string>
+    <string name="paste_here">여기에 붙여넣기</string>
+    <string name="cut_count">%1$d개 잘라냄</string>
+    <string name="copy_count">%1$d개 복사됨</string>
+    <string name="delete_confirm">%1$s 을(를) 삭제할까요?\n휴지통으로 이동합니다.</string>
+    <string name="move_confirm">%1$s 을(를) 여기로 이동할까요?</string>
+    <string name="item_count">%1$d개 항목</string>
+
+    <!-- Settings: Mac host section -->
+    <string name="settings_mac_host">Mac 호스트</string>
+    <string name="settings_mac_host_desc">Mac에 호스트 앱을 설치해야 연결할 수 있습니다</string>
+    <string name="settings_open_download">다운로드 페이지 열기</string>
+    <string name="settings_share">공유하기</string>
+    <string name="settings_share_desc">설치 링크를 다른 앱으로 보냅니다</string>
+    <string name="settings_app_info">앱 정보</string>
+    <string name="settings_installed_version">설치된 버전</string>
+    <string name="settings_version">버전</string>
+    <string name="settings_contact">문의</string>
+    <string name="settings_contact_desc">버그, 기능 제안, 도움말</string>
+    <string name="settings_email">이메일 보내기</string>
+
+    <!-- Settings screen: performance -->
+    <string name="perf_mode_fast">Fast</string>
+    <string name="perf_mode_balanced">Balanced</string>
+    <string name="perf_mode_quality">Quality</string>
+    <string name="quality_title">화질</string>
+    <string name="quality_desc">디코더 코덱 선호도</string>
+    <string name="codec_compatible_default">호환 기본값</string>
+    <string name="codec_hw_available">하드웨어 디코더 지원</string>
+    <string name="codec_hw_na">이 기기/프로필에서 지원되지 않음</string>
+    <string name="avc_label">H.264</string>
+    <string name="hevc_label">HEVC</string>
+
+    <!-- Settings screen: audio -->
+    <string name="audio_title">Mac 소리</string>
+    <string name="audio_subtitle">Mac에서 나는 소리를 함께 받습니다</string>
+    <string name="audio_on">소리 받는 중</string>
+    <string name="audio_off">소리 받지 않음</string>
+    <string name="audio_off_desc">꺼두면 Mac이 소리를 캡처하지도, 보내지도 않습니다.</string>
+
+    <!-- Settings screen: privacy (Hide My Screen) -->
+    <string name="privacy_title">화면 가리기</string>
+    <string name="privacy_subtitle">Mac 모니터에 원격 작업이 보이지 않게 합니다</string>
+    <string name="privacy_hiding">가리는 중</string>
+    <string name="privacy_safe">가리지 않음</string>
+    <string name="privacy_body">켜면 Mac이 모니터마다 가상 화면을 하나씩 만들어 그 위에서 작업하고, 실제 모니터는 검게 꺼집니다. 열려 있던 창은 원래 자리 그대로 가상 화면으로 옮겨졌다가 연결을 끝내면 돌아옵니다.</string>
+    <string name="privacy_note">알아두기</string>
+    <string name="fit_display_title">가상 화면을 이 폰에 맞추기</string>
+    <string name="fit_display_body">Mac이 이 폰과 같은 크기·비율의 가상 화면을 하나 만들고 열려 있던 창을 그 위로 옮겨, 글자가 커지고 여백 없이 보입니다. 화면 가리기를 함께 켜지 않으면 Mac 모니터는 그대로 켜져 있습니다. 연결을 끝내면 창은 제자리로 돌아갑니다. 새 버전 Mac 앱이 필요합니다.</string>
+    <string name="privacy_notice_1">전체화면으로 켜둔 창은 옮겨지지 않아 원격 화면에 나타나지 않습니다. 연결하기 전에 전체화면을 풀어주세요.</string>
+    <string name="privacy_notice_2">최소화해둔 창도 그대로 남습니다.</string>
+    <string name="privacy_notice_3">Mac 앞에서 키보드나 마우스를 만지면 연결이 끊어집니다.</string>
+    <string name="privacy_notice_4">연결을 끝내면 Mac이 잠기고 화면이 꺼집니다.</string>
+    <string name="privacy_notice_5">모니터가 4대를 넘으면 앞의 4대까지만 가상 화면이 만들어집니다.</string>
+
+    <!-- Settings screen: lock/screen on disconnect -->
+    <string name="lock_title">연결 종료 시 잠금</string>
+    <string name="lock_subtitle">세션을 끊을 때 Mac 화면을 잠급니다</string>
+    <string name="lock_on">잠금 사용</string>
+    <string name="lock_off">잠금 안 함</string>
+    <string name="lock_body">켜면 이 기기에서 연결을 끊을 때 Mac을 잠급니다. 본인이 직접 잠그거나 BeamLink가 화면 잠금을 건드리지 않길 원하면 끄세요.</string>
+    <string name="screen_off_title">연결 종료 시 화면 끄기</string>
+    <string name="screen_off_subtitle">세션을 끊을 때 Mac 디스플레이를 끕니다</string>
+    <string name="screen_off_on">화면 끄기</string>
+    <string name="screen_off_keep">화면 유지</string>
+    <string name="screen_off_body">켜면 연결을 끊을 때 Mac 디스플레이를 즉시 끕니다. 잠금과 따로 동작합니다 — 잠금은 켜고 화면은 켠 채로 둘 수도 있습니다.</string>
+
+    <!-- Settings screen: remember last monitor -->
+    <string name="monitor_title">마지막 모니터 기억</string>
+    <string name="monitor_subtitle">연결할 때 어느 모니터로 시작할지</string>
+    <string name="monitor_last">마지막 모니터로 시작</string>
+    <string name="monitor_first">항상 첫 번째 모니터로 시작</string>
+    <string name="monitor_body">꺼져 있으면 연결할 때마다 Mac의 첫 번째(기본) 모니터로 시작합니다. 켜면 지난번에 보던 모니터를 기억해 이어서 보여줍니다.</string>
+
+    <!-- Settings screen: performance overlay -->
+    <string name="overlay_title">Performance overlay</string>
+    <string name="overlay_subtitle">Show live connection HUD while controlling</string>
+    <string name="overlay_enabled">Overlay enabled</string>
+    <string name="overlay_hidden">Overlay hidden</string>
+    <string name="overlay_display_items">Display items</string>
+
+    <!-- Settings screen: pointer size -->
+    <string name="pointer_title">Pointer size</string>
+    <string name="pointer_subtitle">Virtual cursor size on remote screen</string>
+
+    <!-- Settings screen: trusted devices -->
+    <string name="trusted_title">Trusted devices</string>
+    <string name="trusted_subtitle">Allow quick reconnect only for devices you trust</string>
+    <string name="trusted_empty">No paired devices yet</string>
+
+    <!-- Device list screen -->
+    <string name="device_list_title">연결된 기기</string>
+    <string name="add_device">기기 추가</string>
+    <string name="device_count_format">%1$d개 기기 저장됨</string>
+    <string name="remove">삭제</string>
+    <string name="alias_set">이름 설정</string>
+    <string name="alias_edit">이름 수정</string>
+    <string name="security">보안</string>
+    <string name="verified">인증됨</string>
+    <string name="never">없음</string>
+    <string name="remove_device">기기 삭제</string>
+    <string name="last_connected">마지막 연결</string>
+    <string name="alias_for">%1$s 별명</string>
+    <string name="alias">별명</string>
+    <string name="save">저장</string>
+    <string name="clear">지우기</string>
+    <string name="endpoint_edit">주소 수정</string>
+    <string name="endpoint_for">%1$s 주소</string>
+    <string name="endpoint_host">주소 (IP 또는 호스트 이름)</string>
+    <string name="endpoint_tailscale">Tailscale 주소 (선택)</string>
+    <string name="web_access_title">웹 접속</string>
+    <string name="web_access_copy">웹 접속 주소 복사</string>
+    <string name="web_access_copied">웹 접속 주소를 복사했어요</string>
+    <string name="web_access_off">이 Mac에서 웹 접속이 꺼져 있어요</string>
+    <string name="web_access_unknown">한 번 연결하면 이 Mac의 웹 접속 주소가 보여요</string>
+    <string name="machines_offer_action">내 머신 목록 보내기</string>
+    <string name="machines_offer_title">%1$s에 보내기</string>
+    <string name="machines_offer_body">주소와 지문만 보내고 비밀번호·토큰은 보내지 않아요. Mac 에서 확인한 뒤 추가돼요.</string>
+    <string name="machines_offer_send">보내기</string>
+    <plurals name="machines_offer_sent">
+        <item quantity="other">머신 %1$d대를 보냈어요. Mac 에서 확인해 주세요.</item>
+    </plurals>
+    <string name="machines_offer_unsupported">이 Mac 은 머신 가져오기를 지원하지 않아요(업데이트 필요)</string>
+    <string name="machines_offer_failed">머신 목록을 보내지 못했어요: %1$s</string>
+    <string name="remove_device_confirm">%1$s 삭제할까요?</string>
+    <string name="remove_device_body">연결된 기기가 로컬 저장소에서 제거됩니다.</string>
+
+    <!-- Home screen: registered devices -->
+    <string name="registered_devices">등록된 기기</string>
+    <string name="saved">%1$d개 저장됨</string>
+    <string name="scan_qr">QR 스캔</string>
+    <string name="connect_host">호스트 연결</string>
+    <string name="tailscale">Tailscale</string>
+    <string name="no_registered_devices">등록된 기기가 없어요</string>
+
+    <!-- Connection screen -->
+    <string name="manual_entry">직접 입력</string>
+    <string name="save_device">연결하고 등록</string>
+    <string name="device_saved_format">%1$s 저장됨</string>
+    <string name="pairing_awaiting_approval_hint">맥 승인 대기 중 — Mac의 BeamLink에서 승인(Approve)을 눌러주세요</string>
+    <string name="later">나중에</string>
+
+    <!-- Control screen (action cluster) -->
+    <string name="reconnect">재연결</string>
+    <string name="wake_mac_action">Mac 깨우기</string>
+    <string name="wake_mac_hint">이 네트워크에서 Mac이 잠들어 있으면 깨운 뒤 다시 연결합니다.</string>
+    <string name="wake_mac_sent">깨우기 신호를 보냈어요. 몇 초 뒤 다시 연결합니다.</string>
+    <string name="wake_mac_failed">이 네트워크에서는 깨우기 신호를 보내지 못했어요.</string>
+    <string name="fit_screen">화면 맞추기</string>
+    <string name="files">파일</string>
+    <string name="diagnostics">진단</string>
+    <string name="diag">진단</string>
+    <string name="drag">드래그</string>
+    <string name="scroll">스크롤</string>
+    <string name="lock_screen_ask">Mac 화면을 어떻게 할까요?</string>
+
+    <!-- Clipboard -->
+    <string name="clipboard_title">BeamLink Remote Clipboard</string>
+
+    <!-- Diagnostics screen -->
+    <string name="diag_updated">매초 업데이트</string>
+    <string name="diag_active_target">활성 로컬 대상</string>
+    <string name="diag_error_codes">마지막 전송 또는 원격 오류</string>
+    <string name="diag_connection_stats">연결 통계</string>
+    <string name="diag_decoder">디코더</string>
+    <string name="diag_error">오류 코드</string>
+
+    <!-- Performance mode descriptions -->
+    <string name="perf_fast_desc">720p60 · 최저 지연</string>
+    <string name="perf_balanced_desc">720p60 · 권장</string>
+    <string name="perf_quality_desc">1080p60 · 높은 비트레이트</string>
+    <string name="perf_mode_custom">커스텀</string>
+    <string name="perf_custom_desc">해상도·프레임·비트레이트를 직접 고릅니다</string>
+    <string name="perf_custom_resolution">해상도</string>
+    <string name="perf_custom_bitrate">비트레이트 %1$d Mbps</string>
+    <string name="perf_custom_fps">프레임</string>
+    <string name="perf_custom_fps_60_desc">모든 폰에서 동작합니다</string>
+    <string name="perf_custom_fps_120_desc">120Hz 화면에서 더 부드럽습니다. 더 빠른 네트워크가 필요하고, 흐릿하면 비트레이트를 올려 주세요.</string>
+    <string name="perf_custom_fps_120_unsupported">이 폰의 화면이나 디코더가 이 해상도에서 120fps를 낼 수 없습니다</string>
+    <string name="perf_custom_bitrate_hint">높을수록 선명하지만 더 빠른 네트워크가 필요합니다. 화면이 끊기면 낮춰 주세요.</string>
+
+    <!-- App language -->
+    <string name="language_title">언어</string>
+    <string name="language_system">시스템 언어 따르기</string>
+    <string name="language_korean">한국어</string>
+    <string name="language_english">English</string>
+
+    <!-- Bottom toolbar (liquid toolbar) customization -->
+    <string name="capsule_keyboard">키보드</string>
+    <string name="capsule_monitor_primary">기본 모니터</string>
+    <string name="capsule_monitor">모니터</string>
+    <string name="capsule_paste_to_mac">Mac에 붙여넣기</string>
+    <string name="capsule_dock">Dock</string>
+    <string name="capsule_paste_from_mac">Mac 클립보드 가져오기</string>
+    <string name="screen_toolbar_title">화면연결 하단 툴바</string>
+    <string name="screen_toolbar_subtitle">키를 추가하고 행(최대 5개) 배치를 바꿀 수 있어요. 기본 키는 항상 표시됩니다.</string>
+    <string name="terminal_toolbar_title">터미널 하단 키 바</string>
+    <string name="terminal_toolbar_subtitle">키를 추가하고 행(최대 5개) 배치를 바꿀 수 있어요. 기본 키는 항상 표시됩니다.</string>
+    <string name="toolbar_reset">기본값으로 되돌리기</string>
+    <string name="toolbar_locked">항상 표시</string>
+    <string name="toolbar_reset_done">툴바 버튼을 기본값으로 되돌렸습니다</string>
+    <string name="toolbar_row_n">%1$d행</string>
+    <string name="toolbar_row_label">행</string>
+    <string name="toolbar_empty_row">빈 행</string>
+    <string name="toolbar_add_key">키 추가</string>
+    <string name="toolbar_add_confirm">추가</string>
+    <string name="toolbar_add_mode_char">문자</string>
+    <string name="toolbar_add_mode_special">특수키</string>
+    <string name="toolbar_edit_key">키 편집</string>
+    <string name="toolbar_delete_key">키 삭제</string>
+    <string name="toolbar_done">완료</string>
+    <string name="toolbar_cancel">취소</string>
+    <string name="toolbar_key_char_label">키 입력</string>
+    <string name="toolbar_key_char_hint">한 글자</string>
+    <string name="toolbar_combo_note">⇧ ⌥ ⌃ ⌘는 문자·특수키와 조합됩니다. 한글 등 조합 불가 문자는 수식 없이 그대로 입력되고, ⌘는 터미널 키 바에서 전송되지 않습니다.</string>
+<!-- Settings: legal -->
+    <string name="settings_terms">이용약관</string>
+    <string name="settings_privacy">개인정보처리방침</string>
+    <string name="settings_open_source">오픈소스 라이선스</string>
+    <string name="settings_open_source_desc">BeamLink가 사용하는 라이브러리</string>
+    <string name="settings_legal">법적 고지</string>
+    <string name="settings_legal_desc">이용약관, 개인정보, 라이선스</string>
+
+    <!-- Open Source Licenses screen -->
+    <string name="open_source_title">오픈소스 라이선스</string>
+    <string name="open_source_subtitle">BeamLink는 아래 오픈소스 라이브러리를 각각의 라이선스에 따라 사용합니다.</string>
+    <string name="license_apache2">Apache License 2.0</string>
+    <string name="license_mit">MIT License</string>
+    <string name="license_url_apache2">https://www.apache.org/licenses/LICENSE-2.0</string>
+    <string name="license_url_mit">https://opensource.org/license/mit</string>
+    <string name="license_androidx">AndroidX &amp; Jetpack Compose</string>
+    <string name="license_gson">Gson</string>
+    <string name="license_zxing">ZXing</string>
+    <string name="license_terminal">Termux terminal-emulator &amp; terminal-view</string>
+    <string name="license_msquic">MsQuic</string>
+    <string name="license_ofl">SIL Open Font License 1.1</string>
+    <string name="license_url_ofl">https://openfontlicense.org</string>
+    <string name="license_d2coding">D2Coding font (NAVER)</string>
+    <string name="notification_permission_off">알림이 꺼져 있어요.\n설정 › 애플리케이션에서 켤 수 있어요.</string>
+    <string name="session_open_mac_unknown">이 알림을 보낸 Mac은\n더 이상 페어링돼 있지 않아요.</string>
+    <string name="session_open_unreachable">Mac에 연결하지 못했어요.</string>
+    <string name="session_open_ended">이 세션은 이미 종료됐어요.</string>
+    <string name="screen_keepalive_channel">화면 연결 유지</string>
+    <string name="screen_keepalive_channel_description">다른 앱을 쓰는 동안 Mac 화면 연결을 유지할 때 표시돼요.</string>
+    <string name="screen_keepalive_title">Mac 화면 연결 유지 중</string>
+    <plurals name="screen_keepalive_text">
+        <item quantity="other">돌아오면 보던 화면을 바로 이어서 볼 수 있어요. %1$d분 뒤 자동으로 끝나요.</item>
+    </plurals>
+
+    <!-- Common actions and labels -->
+    <string name="add">추가</string>
+    <string name="close">닫기</string>
+    <string name="open">열기</string>
+    <string name="edit">편집</string>
+    <string name="expand">펼치기</string>
+    <string name="collapse">접기</string>
+    <string name="state_selected">선택됨</string>
+    <string name="error_label">오류</string>
+    <string name="error_detail">오류: %1$s</string>
+    <string name="terminal">터미널</string>
+
+    <!-- File explorer: viewer, transfers and operations -->
+    <string name="new_file">새 파일</string>
+    <string name="file_list">파일 목록</string>
+    <string name="file_action_hint">파일을 열거나 원본을 다운로드할 수 있습니다.</string>
+    <string name="file_action_hint_unreadable">이 파일은 미리보기 권한이 없을 수 있습니다. 원본을 다운로드할 수 있습니다.</string>
+    <string name="discard_changes_title">변경사항을 버릴까요?</string>
+    <string name="discard_changes_body">저장하지 않은 편집 내용은 사라집니다.</string>
+    <string name="discard">버리기</string>
+    <string name="path_copied">경로 복사됨</string>
+    <string name="file_not_connected">연결되지 않음</string>
+    <string name="file_request_failed">요청 실패</string>
+    <string name="file_list_failed">목록을 불러오지 못했습니다</string>
+    <string name="file_open_failed">파일을 열 수 없습니다</string>
+    <string name="file_save_location_failed">저장 위치를 열 수 없습니다</string>
+    <string name="file_preview_too_large">뷰어는 128 KiB 이하 텍스트 파일만 열 수 있습니다</string>
+    <string name="file_preview_not_text">UTF-8 텍스트 파일만 미리볼 수 있습니다</string>
+    <string name="file_preview_failed">파일 미리보기를 불러오지 못했습니다</string>
+    <string name="file_preview_request_failed">파일 미리보기 요청 실패</string>
+    <string name="download_done_named">%1$s 다운로드 완료</string>
+    <string name="download_failed_named">%1$s 다운로드 실패</string>
+    <string name="download_request_failed">다운로드 요청 실패</string>
+    <string name="upload_done">업로드 완료</string>
+    <string name="upload_done_named">%1$s 업로드 완료</string>
+    <string name="upload_failed">업로드 실패</string>
+    <string name="upload_failed_named">%1$s 업로드 실패</string>
+    <string name="upload_request_failed">업로드 요청 실패</string>
+    <string name="transfer_canceled">취소됨</string>
+    <string name="transfer_canceled_named">%1$s 취소됨</string>
+    <string name="transfer_error">전송 오류</string>
+    <string name="file_op_create_folder">폴더 생성</string>
+    <string name="file_op_create_file">파일 생성</string>
+    <string name="file_op_save_file">파일 저장</string>
+    <string name="file_op_generic">작업</string>
+    <string name="file_op_done">%1$s 완료</string>
+    <plurals name="file_op_done_count">
+        <item quantity="other">%1$s 완료 (%2$d개)</item>
+    </plurals>
+    <string name="file_op_failed">%1$s 실패</string>
+    <string name="file_op_failed_reason">%1$s 실패: %2$s</string>
+
+    <!-- Connection errors and notices -->
+    <string name="connect_host_no_response">Mac 호스트가 응답하지 않습니다 — 프로토콜 버전 불일치일 수 있습니다. Mac에서 BeamLink 앱을 최신 버전으로 업데이트한 뒤 다시 실행해 주세요.</string>
+    <string name="connect_register_again">이 Mac에 다시 등록해야 해요. 기기를 눌러 연결하거나 Mac 화면의 QR을 스캔해 주세요.</string>
+    <string name="connect_approval_timeout">페어링 승인을 받지 못했습니다. 맥에서 승인해 주세요.</string>
+    <string name="connect_init_failed">연결 직후 초기화에 실패했습니다.</string>
+    <string name="connect_pairing_send_failed">페어링 요청을 보내지 못했습니다.</string>
+    <string name="connect_failed">연결에 실패했습니다.</string>
+    <string name="connect_failed_reason">연결에 실패했습니다. (%1$s)</string>
+    <string name="connect_pin_mismatch">호스트 인증서 지문이 일치하지 않습니다. Mac과 다시 페어링해 주세요 (인증서가 변경되었을 수 있습니다).</string>
+    <string name="connect_pin_invalid">저장된 지문이 올바르지 않습니다. Mac과 다시 페어링해 주세요.</string>
+    <string name="connect_timeout">%1$s에 연결할 수 없습니다. Mac 호스트 앱이 실행 중인지, 두 기기가 같은 네트워크에 있는지 확인해 주세요.</string>
+    <string name="connect_refused">%1$s 연결이 거부되었거나 중단되었습니다.</string>
+    <string name="connect_link_stalled">제어 응답이 %1$d초간 없어 연결을 다시 맺습니다.</string>
+    <string name="connect_no_last_mac">다시 연결할 Mac 정보가 없습니다. 홈에서 기기를 선택해 연결해주세요.</string>
+    <string name="connect_lost">Mac과의 연결이 끊겼습니다.</string>
+    <string name="connect_lost_retrying">연결이 끊겼습니다. 다시 연결하는 중 (%1$d/%2$d)…</string>
+    <string name="connect_retry_failed">다시 연결하지 못했습니다. Mac 호스트 앱을 확인한 뒤 재연결을 눌러주세요.</string>
+    <string name="host_ended">Mac에서 연결을 종료했습니다.</string>
+    <string name="host_ended_local_input">Mac에서 직접 조작이 시작되어 연결을 종료했습니다.</string>
+    <string name="host_ended_pairing_required">이 Mac에 등록되지 않은 폰이에요. Mac 화면의 QR을 다시 스캔해 주세요.</string>
+    <string name="host_ended_device_revoked">Mac에서 이 폰의 등록을 해제했어요. 다시 쓰려면 QR을 스캔해 주세요.</string>
+    <string name="host_ended_device_blocked">Mac에서 이 폰을 차단했어요.</string>
+
+    <!-- Control screen: disconnect choice, video status, toolbar -->
+    <string name="disconnect_dialog_title">연결 종료</string>
+    <string name="disconnect_lock_and_screen_off">잠금 + 화면 끄기</string>
+    <string name="wake_mac_screen">Mac 화면 깨우기</string>
+    <string name="video_waiting_host_title">Mac 화면을 기다리는 중</string>
+    <string name="video_waiting_host_detail">연결됨 · 아직 영상이 오지 않았습니다</string>
+    <string name="video_waiting_frame_title">첫 화면 준비 중</string>
+    <string name="video_waiting_frame_detail">영상 수신 중 · 첫 프레임 디코딩 대기</string>
+    <string name="video_decode_stalled_title">영상을 표시할 수 없습니다</string>
+    <string name="video_decode_stalled_detail">데이터는 수신 중이지만 디코딩되지 않습니다</string>
+    <string name="video_receive_stalled_title">영상이 끊겼습니다</string>
+    <string name="video_receive_stalled_detail">Mac에서 영상이 오지 않습니다</string>
+    <string name="screen_toolbar_slot">화면연결 툴바</string>
+    <string name="terminal_toolbar_slot">키</string>
+    <string name="jog_pad_label">방향 조그 패드</string>
+    <string name="jog_pad_neutral">중립</string>
+
+    <!-- Settings: share and contact -->
+    <string name="settings_share_text">BeamLink — Android에서 Mac을 원격으로 제어하세요.\n%1$s</string>
+    <string name="settings_email_subject">[BeamLink] 문의</string>
+
+    <!-- Terminal workspace: sessions -->
+    <string name="terminal_shell">셸</string>
+    <string name="terminal_new">새 터미널</string>
+    <string name="sessions">세션</string>
+    <string name="sessions_other">기타 세션</string>
+    <string name="sessions_empty">아직 세션이 없어요. 오른쪽 위 + 를 누르면 shell이 바로 시작돼요.\nMac 워크스페이스에 프로젝트를 추가하면 여기서도 프로젝트별로 보여요.</string>
+    <string name="session_none">세션 없음</string>
+    <string name="session_restarted">재시작됨</string>
+    <string name="session_name_title">세션 이름</string>
+    <string name="session_rename_failed">이름 변경 실패: %1$s</string>
+    <string name="session_end">세션 종료</string>
+    <string name="session_end_title">세션을 종료할까요?</string>
+    <string name="session_end_body">“%1$s”의 터미널이 닫힙니다. 이 세션에서 실행 중인 명령은 종료되고 스크롤백은 사라집니다.</string>
+    <string name="session_end_confirm">종료</string>
+    <string name="session_end_failed">세션 종료 실패: %1$s</string>
+    <string name="session_new_title">새 터미널 세션</string>
+    <string name="session_new_here">여기서 새 세션</string>
+    <string name="session_new_in_project">%1$s에서 새 세션</string>
+    <string name="session_custom_command">커스텀 명령</string>
+    <string name="session_command_label">명령 (Mac 셸에서 실행)</string>
+    <string name="session_folder_label">작업 폴더 (선택, 예: ~/work/app)</string>
+    <string name="session_create">생성</string>
+    <string name="session_create_failed">세션 생성 실패: %1$s — Mac 호스트가 최신인지 확인하세요</string>
+    <string name="session_switch">세션 전환</string>
+    <string name="session_list">목록</string>
+    <string name="session_tab_new">새 탭</string>
+    <string name="session_tab_close">%1$s 탭 닫기</string>
+    <string name="session_tab_open_failed">새 탭을 열지 못했어요: %1$s</string>
+
+    <!-- Terminal workspace: agent status -->
+    <string name="agent_status_working">작업 중</string>
+    <string name="agent_status_blocked">입력 필요</string>
+    <string name="agent_status_idle">대기</string>
+    <string name="agent_status_done">완료</string>
+
+    <!-- Terminal workspace: projects -->
+    <string name="project_add">프로젝트 추가</string>
+    <string name="project_add_by_path">프로젝트 추가 (경로 입력)</string>
+    <string name="project_add_path_hint">Mac에 등록할 프로젝트 폴더 경로를 입력하세요.</string>
+    <string name="project_add_browse">폴더 탐색으로 선택</string>
+    <string name="project_add_enter_path">직접 경로 입력</string>
+    <string name="project_add_this_folder">이 폴더 추가</string>
+    <string name="project_add_failed">프로젝트 추가 실패: %1$s — Mac 앱이 켜져 있는지 확인하세요</string>
+    <string name="project_remove_title">프로젝트 목록에서 제거</string>
+    <string name="project_remove_body">\'%1$s\'을(를) 워크스페이스 목록에서 뺄까요?\nMac의 폴더와 세션은 그대로 남아요.</string>
+    <string name="project_remove_confirm">목록에서 제거</string>
+    <string name="project_remove_failed">프로젝트 제거 실패: %1$s — Mac 앱이 켜져 있는지 확인하세요</string>
+    <string name="project_no_sessions_hint">세션 없음 — + 를 누르면 이 프로젝트 폴더에서 시작해요</string>
+    <string name="project_default_folder">기본</string>
+    <plurals name="project_worktree_count">
+        <item quantity="other">워크트리 %1$d</item>
+    </plurals>
+    <string name="folder_up">위 폴더</string>
+    <string name="folder_no_subfolders">하위 폴더가 없어요</string>
+    <string name="folder_read_failed">폴더를 읽지 못했습니다</string>
+
+    <!-- Terminal session screen -->
+    <string name="more_options">더보기</string>
+    <string name="worktrees">워크트리</string>
+    <string name="terminal_connection_error">연결 오류: %1$s</string>
+    <string name="terminal_control_lost">컨트롤러 해제됨: %1$s</string>
+    <string name="terminal_disconnected_notice">Mac과의 연결이 끊겼습니다 — 상단 재연결 버튼을 눌러 다시 연결하세요</string>
+    <string name="terminal_cmd_unsupported">⌘ 조합은 터미널로 전송되지 않습니다 (⌥·⌃·⇧만 지원)</string>
+    <string name="clipboard_empty">클립보드가 비어 있습니다</string>
+    <string name="terminal_go_to_bottom">맨 아래로 이동</string>
+    <string name="terminal_go_to_bottom_failed">맨 아래로 이동하지 못했습니다</string>
+    <string name="terminal_scrolled_up">위쪽 내용을 보고 있음</string>
+    <string name="terminal_history_load">이전 기록 불러오기</string>
+    <string name="terminal_history_failed">이전 내용을 가져오지 못했어요</string>
+    <string name="terminal_takeover_title">다른 클라이언트가 제어 중</string>
+    <string name="terminal_takeover_body">이 터미널은 이미 다른 연결이 제어하고 있습니다. 제어권을 가져오시겠습니까? 상대 클라이언트는 읽기 전용으로 전환됩니다.</string>
+    <string name="terminal_takeover_confirm">가져오기</string>
+    <string name="terminal_find">터미널에서 찾기</string>
+    <string name="find">찾기</string>
+    <string name="find_input">찾기 입력</string>
+    <string name="find_previous">이전 결과</string>
+    <string name="find_next">다음 결과</string>
+    <string name="find_close">찾기 닫기</string>
+    <string name="keyboard_show">키보드 열기</string>
+    <string name="keyboard_hide">키보드 닫기</string>
+    <string name="terminal_theme">터미널 테마</string>
+    <string name="terminal_theme_project_only">%1$s 에만</string>
+    <string name="terminal_theme_default_all">모든 터미널 기본값</string>
+    <string name="terminal_theme_follow_default">기본값 따르기</string>
+
+    <!-- Terminal tools: files -->
+    <string name="tool_files_failed">파일 목록을 불러오지 못했습니다</string>
+    <string name="tool_file_operation_failed">파일 작업에 실패했습니다</string>
+    <string name="tool_text_open_failed">텍스트 파일을 열 수 없습니다</string>
+    <string name="tool_file_create_failed">파일 생성에 실패했습니다</string>
+    <string name="tool_file_save_failed">저장에 실패했습니다</string>
+    <string name="tool_upload_info_failed">업로드할 파일 정보를 읽을 수 없습니다</string>
+    <string name="tool_upload_open_failed">업로드 파일을 열 수 없습니다</string>
+    <string name="tool_upload_failed">업로드에 실패했습니다</string>
+    <string name="tool_download_location_failed">다운로드 위치를 열 수 없습니다</string>
+    <string name="tool_download_link_lost">다운로드 연결이 끊어졌습니다</string>
+    <string name="tool_download_failed">다운로드에 실패했습니다</string>
+    <string name="tool_download_request_failed">다운로드 요청에 실패했습니다</string>
+    <string name="tool_terminal_path_failed">터미널 경로를 확인할 수 없습니다</string>
+    <string name="tool_explorer_failed">파일 탐색기를 열 수 없습니다</string>
+
+    <!-- Terminal tools: Git -->
+    <string name="git_tab_status">상태</string>
+    <string name="git_tab_history">이력</string>
+    <string name="git_repository">저장소</string>
+    <string name="git_info_failed">Git 정보를 불러오지 못했습니다</string>
+    <string name="git_commits_failed">커밋 목록을 불러오지 못했습니다</string>
+    <string name="git_repositories_failed">저장소 목록을 불러오지 못했습니다</string>
+    <string name="git_diff_failed">diff를 불러오지 못했습니다</string>
+    <string name="git_not_repository">현재 터미널 경로는 Git 저장소가 아닙니다.</string>
+    <string name="git_no_commits">커밋이 없습니다.</string>
+    <string name="git_load_more">더 보기</string>
+    <string name="git_back_to_history">이력으로</string>
+    <string name="git_working_tree_changes">작업 트리 변경사항</string>
+    <string name="git_diff_truncated">diff가 길어 일부만 표시합니다.</string>
+    <string name="git_no_changed_files">변경 파일이 없습니다.</string>
+    <string name="git_changed_files">변경 파일</string>
+    <string name="git_no_changes">변경사항이 없습니다.</string>
+    <string name="git_changes_truncated">변경 파일이 많아 일부만 표시합니다.</string>
+    <string name="git_worktree_locked">잠김</string>
+    <string name="time_just_now">방금</string>
+    <string name="time_minutes_ago">%1$d분 전</string>
+    <string name="time_hours_ago">%1$d시간 전</string>
+    <plurals name="time_days_ago">
+        <item quantity="other">%1$d일 전</item>
+    </plurals>
+
+    <!-- Agent notifications -->
+    <string name="agent_channel_attention">에이전트 입력 필요</string>
+    <string name="agent_channel_attention_description">코딩 에이전트가 사용자 입력을 기다릴 때 알림</string>
+    <string name="agent_channel_done">에이전트 작업 종료</string>
+    <string name="agent_channel_done_description">코딩 에이전트 작업이 끝났을 때 알림</string>
+    <string name="agent_alert_finished">작업 종료</string>
+    <string name="agent_alert_test">이 Mac의 에이전트 알림이 이 폰으로 와요</string>
+</resources>

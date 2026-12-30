@@ -1,0 +1,578 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BeamLink</string>
+    <string name="host_label">Host</string>
+    <string name="host_hint">e.g. 192.168.1.100</string>
+    <string name="port_label">Port</string>
+    <string name="port_hint">8484</string>
+    <string name="fingerprint_label">Fingerprint</string>
+    <string name="fingerprint_hint">Server fingerprint</string>
+    <string name="connect_button">Connect</string>
+    <string name="connecting_button">Connecting…</string>
+    <string name="connected_button">Connected</string>
+    <string name="disconnect_button">Disconnect</string>
+    <string name="surface_label">Remote video surface</string>
+    <string name="app_title">BeamLink</string>
+    <string name="app_subtitle">Remote Control</string>
+    <string name="connection_form_title">Connection Settings</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_error">Connection Error</string>
+    <string name="connection_info">Connection Info</string>
+    <string name="latency_label">Latency</string>
+    <string name="settings_button">Settings</string>
+
+    <!-- Settings screen -->
+    <string name="settings_title">Settings</string>
+    <string name="perf_mode">Performance mode</string>
+    <string name="perf_mode_desc">Fast/Balanced/Quality decoder target</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_install_title">Install the Mac host</string>
+    <string name="onboarding_install_body">BeamLink needs two apps:\nthe Mac host and this app.\nInstall the host on your Mac first.</string>
+    <string name="onboarding_download">Download the Mac host</string>
+    <string name="onboarding_already">I already installed it</string>
+    <string name="onboarding_qr_title">Connect by scanning QR</string>
+    <string name="onboarding_qr_body">Run the host — a QR appears.\nScan it with this phone.\nIf your Mac asks, approve it.</string>
+    <string name="onboarding_scan_qr">Scan QR</string>
+
+    <!-- Home screen -->
+    <string name="home_install_banner">Install the BeamLink host app</string>
+    <string name="home_install_banner_desc">The Mac you connect to must have the host app installed.</string>
+    <string name="download">Download</string>
+    <string name="install_download">Download the Mac host</string>
+
+    <!-- Empty device list -->
+    <string name="empty_devices_title">No paired devices yet</string>
+    <string name="empty_step1_title">Install the Mac host</string>
+    <string name="empty_step1_body">Download it on your Mac and run it to show a QR.</string>
+    <string name="empty_step2_title">Pair by scanning the QR</string>
+    <string name="empty_step2_body">Use Add or the scan button below to connect.</string>
+
+    <!-- QR scanner -->
+    <string name="qr_scan_title">Scan BeamLink QR</string>
+    <string name="qr_cancel">Cancel QR scan</string>
+    <string name="qr_place_hint">Place the BeamLink QR code inside the frame</string>
+    <string name="qr_invalid">Invalid BeamLink QR code</string>
+    <string name="qr_camera_permission_title">Camera permission required</string>
+    <string name="qr_camera_permission_body">BeamLink needs camera access to scan pairing QR codes.</string>
+    <string name="qr_allow_camera">Allow camera</string>
+    <string name="qr_no_qr">No QR on your Mac screen? Install the Mac host first.</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- File explorer -->
+    <string name="file_explorer_title">File Explorer</string>
+    <string name="new_folder">New Folder</string>
+    <string name="create">Create</string>
+    <string name="rename">Rename</string>
+    <string name="change">Change</string>
+    <string name="delete">Delete</string>
+    <string name="copy">Copy</string>
+    <string name="copy_path">Copy Path</string>
+    <string name="cut">Cut</string>
+    <string name="paste">Paste</string>
+    <string name="upload">Upload</string>
+    <string name="refresh">Refresh</string>
+    <string name="empty_folder">Empty folder</string>
+    <string name="parent_folder">Parent folder</string>
+    <string name="root_path_blocked">The root path can\'t be browsed.</string>
+    <string name="list_folder_failed">Failed to load folder: %1$s</string>
+    <string name="select_all">Select all</string>
+    <string name="select_none">Select none</string>
+    <string name="deselect">Deselect</string>
+    <string name="items_selected">%1$d selected</string>
+    <string name="show_hidden_files">Show hidden files</string>
+    <string name="sort_by">Sort by: %1$s</string>
+    <string name="sort_filter">Sort \&amp; filter</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_modified">Modified</string>
+    <string name="sort_size">Size</string>
+    <string name="name">Name</string>
+    <string name="back">Back</string>
+    <string name="retry">Try again</string>
+    <string name="move">Move</string>
+    <string name="paste_here">Paste here</string>
+    <string name="cut_count">%1$d cut</string>
+    <string name="copy_count">%1$d copied</string>
+    <string name="delete_confirm">Delete %1$s?\nMoves to Trash.</string>
+    <string name="move_confirm">Move %1$s here?</string>
+    <string name="item_count">%1$d items</string>
+
+    <!-- Settings: Mac host section -->
+    <string name="settings_mac_host">Mac Host</string>
+    <string name="settings_mac_host_desc">Install the host app on your Mac to connect</string>
+    <string name="settings_open_download">Open download page</string>
+    <string name="settings_share">Share</string>
+    <string name="settings_share_desc">Send the install link to another app</string>
+    <string name="settings_app_info">About</string>
+    <string name="settings_installed_version">Installed version</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_contact">Contact</string>
+    <string name="settings_contact_desc">Bugs, feature ideas, help</string>
+    <string name="settings_email">Send email</string>
+
+    <!-- Settings screen: performance -->
+    <string name="perf_mode_fast">Fast</string>
+    <string name="perf_mode_balanced">Balanced</string>
+    <string name="perf_mode_quality">Quality</string>
+    <string name="quality_title">Quality</string>
+    <string name="quality_desc">Decoder codec preference</string>
+    <string name="codec_compatible_default">Compatible default</string>
+    <string name="codec_hw_available">Hardware decoder available</string>
+    <string name="codec_hw_na">Not supported on this device/profile</string>
+    <string name="avc_label">H.264</string>
+    <string name="hevc_label">HEVC</string>
+
+    <!-- Settings screen: audio -->
+    <string name="audio_title">Mac Audio</string>
+    <string name="audio_subtitle">Receive sound coming from your Mac</string>
+    <string name="audio_on">Receiving audio</string>
+    <string name="audio_off">Audio off</string>
+    <string name="audio_off_desc">Turned off, your Mac neither captures nor sends audio.</string>
+
+    <!-- Settings screen: privacy (Hide My Screen) -->
+    <string name="privacy_title">Hide My Screen</string>
+    <string name="privacy_subtitle">Keep remote work hidden from your Mac monitor</string>
+    <string name="privacy_hiding">Hiding</string>
+    <string name="privacy_safe">Not hiding</string>
+    <string name="privacy_body">When on, BeamLink creates one virtual screen per monitor, works there, and your physical monitors go black. Open windows move to the virtual screens and return when you disconnect.</string>
+    <string name="privacy_note">Note</string>
+    <string name="fit_display_title">Fit the virtual screen to this phone</string>
+    <string name="fit_display_body">The Mac makes one virtual screen the size and shape of this phone and moves open windows onto it, so text is bigger and nothing is cut off. Your Mac monitor stays on unless Hide My Screen is also on. Windows go back when you disconnect. Needs an updated Mac app.</string>
+    <string name="privacy_notice_1">Full-screen windows are not moved and won\'t appear on the remote screen. Exit full screen before connecting.</string>
+    <string name="privacy_notice_2">Minimized windows stay put too.</string>
+    <string name="privacy_notice_3">Touching the keyboard or mouse in front of your Mac disconnects the session.</string>
+    <string name="privacy_notice_4">When the session ends, your Mac locks and the screen turns off.</string>
+    <string name="privacy_notice_5">If there are more than 4 monitors, only the first 4 get virtual screens.</string>
+
+    <!-- Settings screen: lock/screen on disconnect -->
+    <string name="lock_title">Lock on disconnect</string>
+    <string name="lock_subtitle">Lock your Mac screen when the session ends</string>
+    <string name="lock_on">Lock enabled</string>
+    <string name="lock_off">Lock disabled</string>
+    <string name="lock_body">When on, disconnecting from this device locks your Mac. Turn it off if you lock it yourself or don\'t want BeamLink to touch screen lock.</string>
+    <string name="screen_off_title">Turn off screen on disconnect</string>
+    <string name="screen_off_subtitle">Turn off your Mac display when the session ends</string>
+    <string name="screen_off_on">Screen off</string>
+    <string name="screen_off_keep">Keep screen on</string>
+    <string name="screen_off_body">When on, disconnecting turns off your Mac display immediately. This works separately from lock — you can lock and keep the screen on.</string>
+
+    <!-- Settings screen: remember last monitor -->
+    <string name="monitor_title">Remember last monitor</string>
+    <string name="monitor_subtitle">Which monitor to start with when connecting</string>
+    <string name="monitor_last">Start with last monitor</string>
+    <string name="monitor_first">Always start with first monitor</string>
+    <string name="monitor_body">When off, every connection starts on your Mac\'s first (default) monitor. When on, the last monitor you used is remembered and shown.</string>
+
+    <!-- Settings screen: performance overlay -->
+    <string name="overlay_title">Performance overlay</string>
+    <string name="overlay_subtitle">Show live connection HUD while controlling</string>
+    <string name="overlay_enabled">Overlay enabled</string>
+    <string name="overlay_hidden">Overlay hidden</string>
+    <string name="overlay_display_items">Display items</string>
+
+    <!-- Settings screen: pointer size -->
+    <string name="pointer_title">Pointer size</string>
+    <string name="pointer_subtitle">Virtual cursor size on remote screen</string>
+
+    <!-- Settings screen: trusted devices -->
+    <string name="trusted_title">Trusted devices</string>
+    <string name="trusted_subtitle">Allow quick reconnect only for devices you trust</string>
+    <string name="trusted_empty">No paired devices yet</string>
+
+    <!-- Device list screen -->
+    <string name="device_list_title">Paired Devices</string>
+    <string name="add_device">Add Device</string>
+    <string name="device_count_format">%1$d device(s) saved</string>
+    <string name="remove">Remove</string>
+    <string name="alias_set">Set Alias</string>
+    <string name="alias_edit">Edit Alias</string>
+    <string name="security">Security</string>
+    <string name="verified">Verified</string>
+    <string name="never">Never</string>
+    <string name="remove_device">Remove device</string>
+    <string name="last_connected">Last connected</string>
+    <string name="alias_for">Alias for %1$s</string>
+    <string name="alias">Alias</string>
+    <string name="save">Save</string>
+    <string name="clear">Clear</string>
+    <string name="endpoint_edit">Edit Address</string>
+    <string name="endpoint_for">Address of %1$s</string>
+    <string name="endpoint_host">Address (IP or host name)</string>
+    <string name="endpoint_tailscale">Tailscale address (optional)</string>
+    <string name="web_access_title">Web access</string>
+    <string name="web_access_copy">Copy web address</string>
+    <string name="web_access_copied">Web address copied</string>
+    <string name="web_access_off">Web access is off on this Mac</string>
+    <string name="web_access_unknown">Connect once to see this Mac\'s web address</string>
+    <string name="machines_offer_action">Send my machines to this Mac</string>
+    <string name="machines_offer_title">Send to %1$s</string>
+    <string name="machines_offer_body">Only addresses and fingerprints are sent, never passwords or tokens. They are added after you confirm on the Mac.</string>
+    <string name="machines_offer_send">Send</string>
+    <plurals name="machines_offer_sent">
+        <item quantity="one">Sent %1$d machine. Confirm on the Mac.</item>
+        <item quantity="other">Sent %1$d machines. Confirm on the Mac.</item>
+    </plurals>
+    <string name="machines_offer_unsupported">This Mac can\'t import machines. Update BeamLink on the Mac.</string>
+    <string name="machines_offer_failed">Couldn\'t send machines: %1$s</string>
+    <string name="remove_device_confirm">Remove %1$s?</string>
+    <string name="remove_device_body">This paired device will be removed from local storage.</string>
+
+    <!-- Home screen: registered devices -->
+    <string name="registered_devices">Registered Devices</string>
+    <string name="saved">%1$d saved</string>
+    <string name="scan_qr">Scan QR</string>
+    <string name="connect_host">Connect Host</string>
+    <string name="tailscale">Tailscale</string>
+    <string name="no_registered_devices">No registered devices</string>
+
+    <!-- Connection screen -->
+    <string name="manual_entry">Manual Entry</string>
+    <string name="save_device">Connect &amp; Register</string>
+    <string name="device_saved_format">%1$s saved</string>
+    <string name="pairing_awaiting_approval_hint">Waiting for approval — tap Approve in BeamLink on your Mac</string>
+    <string name="later">Later</string>
+
+    <!-- Control screen (action cluster) -->
+    <string name="reconnect">Reconnect</string>
+    <string name="wake_mac_action">Wake the Mac</string>
+    <string name="wake_mac_hint">If the Mac is asleep on this network, this wakes it and connects again.</string>
+    <string name="wake_mac_sent">Wake signal sent. Connecting again in a few seconds.</string>
+    <string name="wake_mac_failed">Couldn\'t send the wake signal on this network.</string>
+    <string name="fit_screen">Fit screen</string>
+    <string name="files">Files</string>
+    <string name="diagnostics">Diagnostics</string>
+    <string name="diag">Diag</string>
+    <string name="drag">Drag</string>
+    <string name="scroll">Scroll</string>
+    <string name="lock_screen_ask">What do you want to do with the Mac screen?</string>
+
+    <!-- Clipboard -->
+    <string name="clipboard_title">BeamLink Remote Clipboard</string>
+
+    <!-- Diagnostics screen -->
+    <string name="diag_updated">Updated every second</string>
+    <string name="diag_active_target">Active local target</string>
+    <string name="diag_error_codes">Last transport or remote error</string>
+    <string name="diag_connection_stats">Connection stats</string>
+    <string name="diag_decoder">Decoder</string>
+    <string name="diag_error">Error codes</string>
+
+    <!-- Performance mode descriptions -->
+    <string name="perf_fast_desc">720p60 · lowest latency</string>
+    <string name="perf_balanced_desc">720p60 · recommended</string>
+    <string name="perf_quality_desc">1080p60 · higher bitrate</string>
+    <string name="perf_mode_custom">Custom</string>
+    <string name="perf_custom_desc">Pick the resolution, frame rate and bitrate</string>
+    <string name="perf_custom_resolution">Resolution</string>
+    <string name="perf_custom_bitrate">Bitrate %1$d Mbps</string>
+    <string name="perf_custom_fps">Frame rate</string>
+    <string name="perf_custom_fps_60_desc">Works on every phone</string>
+    <string name="perf_custom_fps_120_desc">Smoother on a 120Hz screen. Needs a faster network; raise the bitrate if it looks soft.</string>
+    <string name="perf_custom_fps_120_unsupported">This phone\'s screen or decoder can\'t show 120 fps at this resolution</string>
+    <string name="perf_custom_bitrate_hint">Higher is sharper but needs a faster network. If the picture stalls, lower it.</string>
+
+    <!-- App language -->
+    <string name="language_title">Language</string>
+    <string name="language_system">Follow system</string>
+    <string name="language_korean">한국어</string>
+    <string name="language_english">English</string>
+
+    <!-- Bottom toolbar (liquid toolbar) customization -->
+    <string name="capsule_keyboard">Keyboard</string>
+    <string name="capsule_monitor_primary">Primary</string>
+    <string name="capsule_monitor">Monitor</string>
+    <string name="capsule_paste_to_mac">Paste to Mac</string>
+    <string name="capsule_dock">Dock</string>
+    <string name="capsule_paste_from_mac">Get Mac clipboard</string>
+    <string name="screen_toolbar_title">Screen-link toolbar</string>
+    <string name="screen_toolbar_subtitle">Add custom keys and rearrange rows (up to 5). Default keys always stay.</string>
+    <string name="terminal_toolbar_title">Terminal toolbar</string>
+    <string name="terminal_toolbar_subtitle">Add custom keys and rearrange rows (up to 5). Default keys always stay.</string>
+    <string name="toolbar_reset">Restore defaults</string>
+    <string name="toolbar_locked">Always shown</string>
+    <string name="toolbar_reset_done">Toolbar buttons restored to defaults</string>
+    <string name="toolbar_row_n">Row %1$d</string>
+    <string name="toolbar_row_label">Row</string>
+    <string name="toolbar_empty_row">Empty row</string>
+    <string name="toolbar_add_key">Add key</string>
+    <string name="toolbar_add_confirm">Add</string>
+    <string name="toolbar_add_mode_char">Character</string>
+    <string name="toolbar_add_mode_special">Special key</string>
+    <string name="toolbar_edit_key">Edit key</string>
+    <string name="toolbar_delete_key">Delete key</string>
+    <string name="toolbar_done">Done</string>
+    <string name="toolbar_cancel">Cancel</string>
+    <string name="toolbar_key_char_label">Key input</string>
+    <string name="toolbar_key_char_hint">One character</string>
+    <string name="toolbar_combo_note">⇧ ⌥ ⌃ ⌘ combine with characters and special keys. Characters outside the US layout (e.g. Hangul) are sent as text without modifiers, and ⌘ is not sent on the terminal key bar.</string>
+<!-- Settings: legal -->
+    <string name="settings_terms">Terms of Service</string>
+    <string name="settings_privacy">Privacy Policy</string>
+    <string name="settings_open_source">Open Source Licenses</string>
+    <string name="settings_open_source_desc">Libraries used by BeamLink</string>
+    <string name="settings_legal">Legal</string>
+    <string name="settings_legal_desc">Terms, privacy, and licenses</string>
+
+    <!-- Open Source Licenses screen -->
+    <string name="open_source_title">Open Source Licenses</string>
+    <string name="open_source_subtitle">BeamLink uses the following open-source libraries with respect to their respective licenses.</string>
+    <string name="license_apache2">Apache License 2.0</string>
+    <string name="license_mit">MIT License</string>
+    <string name="license_url_apache2">https://www.apache.org/licenses/LICENSE-2.0</string>
+    <string name="license_url_mit">https://opensource.org/license/mit</string>
+    <string name="license_androidx">AndroidX &amp; Jetpack Compose</string>
+    <string name="license_gson">Gson</string>
+    <string name="license_zxing">ZXing</string>
+    <string name="license_terminal">Termux terminal-emulator &amp; terminal-view</string>
+    <string name="license_msquic">MsQuic</string>
+    <string name="license_ofl">SIL Open Font License 1.1</string>
+    <string name="license_url_ofl">https://openfontlicense.org</string>
+    <string name="license_d2coding">D2Coding font (NAVER)</string>
+    <string name="notification_permission_off">Notifications are off.\nTurn them on in Settings › Apps.</string>
+    <string name="session_open_mac_unknown">The Mac that sent this notification is no longer paired.</string>
+    <string name="session_open_unreachable">Couldn’t reach the Mac to open that session.</string>
+    <string name="session_open_ended">That session has already ended.</string>
+    <string name="screen_keepalive_channel">Screen connection</string>
+    <string name="screen_keepalive_channel_description">Shown while BeamLink keeps your Mac screen connected as you use other apps.</string>
+    <string name="screen_keepalive_title">Staying connected to your Mac</string>
+    <plurals name="screen_keepalive_text">
+        <item quantity="one">Come back to pick up the screen right where you left it. Ends after %1$d minute.</item>
+        <item quantity="other">Come back to pick up the screen right where you left it. Ends after %1$d minutes.</item>
+    </plurals>
+
+    <!-- Common actions and labels -->
+    <string name="add">Add</string>
+    <string name="close">Close</string>
+    <string name="open">Open</string>
+    <string name="edit">Edit</string>
+    <string name="expand">Expand</string>
+    <string name="collapse">Collapse</string>
+    <string name="state_selected">Selected</string>
+    <string name="error_label">Error</string>
+    <string name="error_detail">Error: %1$s</string>
+    <string name="terminal">Terminal</string>
+
+    <!-- File explorer: viewer, transfers and operations -->
+    <string name="new_file">New File</string>
+    <string name="file_list">File list</string>
+    <string name="file_action_hint">Open the file or download the original.</string>
+    <string name="file_action_hint_unreadable">This file may not be available for preview. You can download the original.</string>
+    <string name="discard_changes_title">Discard changes?</string>
+    <string name="discard_changes_body">Edits you haven\'t saved will be lost.</string>
+    <string name="discard">Discard</string>
+    <string name="path_copied">Path copied</string>
+    <string name="file_not_connected">Not connected</string>
+    <string name="file_request_failed">Request failed</string>
+    <string name="file_list_failed">Couldn\'t load the list</string>
+    <string name="file_open_failed">Couldn\'t open the file</string>
+    <string name="file_save_location_failed">Couldn\'t open the save location</string>
+    <string name="file_preview_too_large">The viewer only opens text files up to 128 KiB</string>
+    <string name="file_preview_not_text">Only UTF-8 text files can be previewed</string>
+    <string name="file_preview_failed">Couldn\'t load the file preview</string>
+    <string name="file_preview_request_failed">Couldn\'t request the file preview</string>
+    <string name="download_done_named">Downloaded %1$s</string>
+    <string name="download_failed_named">Couldn\'t download %1$s</string>
+    <string name="download_request_failed">Couldn\'t request the download</string>
+    <string name="upload_done">Upload complete</string>
+    <string name="upload_done_named">Uploaded %1$s</string>
+    <string name="upload_failed">Upload failed</string>
+    <string name="upload_failed_named">Couldn\'t upload %1$s</string>
+    <string name="upload_request_failed">Couldn\'t request the upload</string>
+    <string name="transfer_canceled">Canceled</string>
+    <string name="transfer_canceled_named">Canceled %1$s</string>
+    <string name="transfer_error">Transfer error</string>
+    <string name="file_op_create_folder">Folder creation</string>
+    <string name="file_op_create_file">File creation</string>
+    <string name="file_op_save_file">File save</string>
+    <string name="file_op_generic">Operation</string>
+    <string name="file_op_done">%1$s complete</string>
+    <plurals name="file_op_done_count">
+        <item quantity="one">%1$s complete (%2$d item)</item>
+        <item quantity="other">%1$s complete (%2$d items)</item>
+    </plurals>
+    <string name="file_op_failed">%1$s failed</string>
+    <string name="file_op_failed_reason">%1$s failed: %2$s</string>
+
+    <!-- Connection errors and notices -->
+    <string name="connect_host_no_response">The Mac host isn\'t responding — the versions may not match. Update BeamLink on your Mac to the latest version, then open it again.</string>
+    <string name="connect_register_again">Pair with this Mac again. Tap the device to connect, or scan the QR code on the Mac screen.</string>
+    <string name="connect_approval_timeout">The pairing request wasn\'t approved. Approve it on your Mac.</string>
+    <string name="connect_init_failed">Setup failed right after connecting.</string>
+    <string name="connect_pairing_send_failed">Couldn\'t send the pairing request.</string>
+    <string name="connect_failed">Couldn\'t connect.</string>
+    <string name="connect_failed_reason">Couldn\'t connect. (%1$s)</string>
+    <string name="connect_pin_mismatch">The host certificate fingerprint doesn\'t match. Pair with your Mac again (the certificate may have changed).</string>
+    <string name="connect_pin_invalid">The saved fingerprint isn\'t valid. Pair with your Mac again.</string>
+    <string name="connect_timeout">Can\'t reach %1$s. Check that the Mac host app is running and both devices are on the same network.</string>
+    <string name="connect_refused">The connection to %1$s was refused or interrupted.</string>
+    <string name="connect_link_stalled">No control response for %1$d s. Connecting again.</string>
+    <string name="connect_no_last_mac">There\'s no Mac to reconnect to. Choose a device on the home screen.</string>
+    <string name="connect_lost">Lost the connection to your Mac.</string>
+    <string name="connect_lost_retrying">Connection lost. Reconnecting (%1$d/%2$d)…</string>
+    <string name="connect_retry_failed">Couldn\'t reconnect. Check the host app on your Mac, then tap Reconnect.</string>
+    <string name="host_ended">The Mac ended the connection.</string>
+    <string name="host_ended_local_input">Disconnected because someone started using the Mac directly.</string>
+    <string name="host_ended_pairing_required">This phone isn\'t paired with this Mac. Scan the QR code on the Mac screen again.</string>
+    <string name="host_ended_device_revoked">This phone was removed on the Mac. Scan the QR code to use it again.</string>
+    <string name="host_ended_device_blocked">This phone is blocked on the Mac.</string>
+
+    <!-- Control screen: disconnect choice, video status, toolbar -->
+    <string name="disconnect_dialog_title">End connection</string>
+    <string name="disconnect_lock_and_screen_off">Lock + turn off screen</string>
+    <string name="wake_mac_screen">Wake the Mac screen</string>
+    <string name="video_waiting_host_title">Waiting for the Mac screen</string>
+    <string name="video_waiting_host_detail">Connected · no video yet</string>
+    <string name="video_waiting_frame_title">Getting the screen ready</string>
+    <string name="video_waiting_frame_detail">Receiving video · waiting for the first frame</string>
+    <string name="video_decode_stalled_title">Can\'t show the video</string>
+    <string name="video_decode_stalled_detail">Data is arriving but can\'t be decoded</string>
+    <string name="video_receive_stalled_title">The video stopped</string>
+    <string name="video_receive_stalled_detail">No video is coming from the Mac</string>
+    <string name="screen_toolbar_slot">Screen-link toolbar</string>
+    <string name="terminal_toolbar_slot">Keys</string>
+    <string name="jog_pad_label">Direction jog pad</string>
+    <string name="jog_pad_neutral">Centered</string>
+
+    <!-- Settings: share and contact -->
+    <string name="settings_share_text">BeamLink — control your Mac remotely from Android.\n%1$s</string>
+    <string name="settings_email_subject">[BeamLink] Support request</string>
+
+    <!-- Terminal workspace: sessions -->
+    <string name="terminal_shell">Shell</string>
+    <string name="terminal_new">New terminal</string>
+    <string name="sessions">Sessions</string>
+    <string name="sessions_other">Other sessions</string>
+    <string name="sessions_empty">No sessions yet. Tap + at the top right to start a shell.\nAdd projects to the workspace on your Mac to see sessions by project here.</string>
+    <string name="session_none">No sessions</string>
+    <string name="session_restarted">Restarted</string>
+    <string name="session_name_title">Session name</string>
+    <string name="session_rename_failed">Couldn\'t rename the session: %1$s</string>
+    <string name="session_end">End session</string>
+    <string name="session_end_title">End this session?</string>
+    <string name="session_end_body">The terminal “%1$s” will close. Commands running in this session stop and its scrollback is lost.</string>
+    <string name="session_end_confirm">End</string>
+    <string name="session_end_failed">Couldn\'t end the session: %1$s</string>
+    <string name="session_new_title">New terminal session</string>
+    <string name="session_new_here">New session here</string>
+    <string name="session_new_in_project">New session in %1$s</string>
+    <string name="session_custom_command">Custom command</string>
+    <string name="session_command_label">Command (runs in the Mac shell)</string>
+    <string name="session_folder_label">Working folder (optional, e.g. ~/work/app)</string>
+    <string name="session_create">Create</string>
+    <string name="session_create_failed">Couldn\'t create the session: %1$s — check that the Mac host is up to date</string>
+    <string name="session_switch">Switch session</string>
+    <string name="session_list">Session list</string>
+    <string name="session_tab_new">New tab</string>
+    <string name="session_tab_close">Close %1$s tab</string>
+    <string name="session_tab_open_failed">Couldn\'t open a new tab: %1$s</string>
+
+    <!-- Terminal workspace: agent status -->
+    <string name="agent_status_working">Working</string>
+    <string name="agent_status_blocked">Needs input</string>
+    <string name="agent_status_idle">Idle</string>
+    <string name="agent_status_done">Done</string>
+
+    <!-- Terminal workspace: projects -->
+    <string name="project_add">Add project</string>
+    <string name="project_add_by_path">Add project (enter path)</string>
+    <string name="project_add_path_hint">Enter the path of the project folder to add on your Mac.</string>
+    <string name="project_add_browse">Browse folders</string>
+    <string name="project_add_enter_path">Enter path</string>
+    <string name="project_add_this_folder">Add this folder</string>
+    <string name="project_add_failed">Couldn\'t add the project: %1$s — check that the Mac app is running</string>
+    <string name="project_remove_title">Remove from project list</string>
+    <string name="project_remove_body">Remove \'%1$s\' from the workspace list?\nThe folder and sessions on your Mac stay as they are.</string>
+    <string name="project_remove_confirm">Remove from list</string>
+    <string name="project_remove_failed">Couldn\'t remove the project: %1$s — check that the Mac app is running</string>
+    <string name="project_no_sessions_hint">No sessions — tap + to start one in this project folder</string>
+    <string name="project_default_folder">Default</string>
+    <plurals name="project_worktree_count">
+        <item quantity="one">%1$d worktree</item>
+        <item quantity="other">%1$d worktrees</item>
+    </plurals>
+    <string name="folder_up">Up one folder</string>
+    <string name="folder_no_subfolders">No subfolders</string>
+    <string name="folder_read_failed">Couldn\'t read the folder</string>
+
+    <!-- Terminal session screen -->
+    <string name="more_options">More options</string>
+    <string name="worktrees">Worktrees</string>
+    <string name="terminal_connection_error">Connection error: %1$s</string>
+    <string name="terminal_control_lost">Control released: %1$s</string>
+    <string name="terminal_disconnected_notice">Disconnected from your Mac — tap the reconnect button at the top to connect again</string>
+    <string name="terminal_cmd_unsupported">⌘ combinations aren\'t sent to the terminal (only ⌥, ⌃ and ⇧ work)</string>
+    <string name="clipboard_empty">The clipboard is empty</string>
+    <string name="terminal_go_to_bottom">Go to bottom</string>
+    <string name="terminal_go_to_bottom_failed">Couldn\'t go to the bottom</string>
+    <string name="terminal_scrolled_up">Viewing earlier output</string>
+    <string name="terminal_history_load">Load earlier output</string>
+    <string name="terminal_history_failed">Couldn\'t load earlier output</string>
+    <string name="terminal_takeover_title">Another client is in control</string>
+    <string name="terminal_takeover_body">Another connection is already controlling this terminal. Take control? The other client becomes read-only.</string>
+    <string name="terminal_takeover_confirm">Take control</string>
+    <string name="terminal_find">Find in terminal</string>
+    <string name="find">Find</string>
+    <string name="find_input">Text to find</string>
+    <string name="find_previous">Previous result</string>
+    <string name="find_next">Next result</string>
+    <string name="find_close">Close find</string>
+    <string name="keyboard_show">Show keyboard</string>
+    <string name="keyboard_hide">Hide keyboard</string>
+    <string name="terminal_theme">Terminal theme</string>
+    <string name="terminal_theme_project_only">Only %1$s</string>
+    <string name="terminal_theme_default_all">Default for all terminals</string>
+    <string name="terminal_theme_follow_default">Use the default</string>
+
+    <!-- Terminal tools: files -->
+    <string name="tool_files_failed">Couldn\'t load the file list</string>
+    <string name="tool_file_operation_failed">The file operation failed</string>
+    <string name="tool_text_open_failed">Couldn\'t open the text file</string>
+    <string name="tool_file_create_failed">Couldn\'t create the file</string>
+    <string name="tool_file_save_failed">Couldn\'t save the file</string>
+    <string name="tool_upload_info_failed">Couldn\'t read the details of the file to upload</string>
+    <string name="tool_upload_open_failed">Couldn\'t open the file to upload</string>
+    <string name="tool_upload_failed">Couldn\'t upload the file</string>
+    <string name="tool_download_location_failed">Couldn\'t open the download location</string>
+    <string name="tool_download_link_lost">The download connection was lost</string>
+    <string name="tool_download_failed">Couldn\'t download the file</string>
+    <string name="tool_download_request_failed">Couldn\'t request the download</string>
+    <string name="tool_terminal_path_failed">Couldn\'t find the terminal path</string>
+    <string name="tool_explorer_failed">Couldn\'t open the file explorer</string>
+
+    <!-- Terminal tools: Git -->
+    <string name="git_tab_status">Status</string>
+    <string name="git_tab_history">History</string>
+    <string name="git_repository">Repository</string>
+    <string name="git_info_failed">Couldn\'t load the Git information</string>
+    <string name="git_commits_failed">Couldn\'t load the commits</string>
+    <string name="git_repositories_failed">Couldn\'t load the repositories</string>
+    <string name="git_diff_failed">Couldn\'t load the diff</string>
+    <string name="git_not_repository">The current terminal path isn\'t a Git repository.</string>
+    <string name="git_no_commits">No commits.</string>
+    <string name="git_load_more">Load more</string>
+    <string name="git_back_to_history">Back to history</string>
+    <string name="git_working_tree_changes">Working tree changes</string>
+    <string name="git_diff_truncated">The diff is long, so only part of it is shown.</string>
+    <string name="git_no_changed_files">No changed files.</string>
+    <string name="git_changed_files">Changed files</string>
+    <string name="git_no_changes">No changes.</string>
+    <string name="git_changes_truncated">There are many changed files, so only some are shown.</string>
+    <string name="git_worktree_locked">Locked</string>
+    <string name="time_just_now">Just now</string>
+    <string name="time_minutes_ago">%1$d min ago</string>
+    <string name="time_hours_ago">%1$d hr ago</string>
+    <plurals name="time_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+
+    <!-- Agent notifications -->
+    <string name="agent_channel_attention">Agent needs input</string>
+    <string name="agent_channel_attention_description">Alerts when a coding agent is waiting for your input</string>
+    <string name="agent_channel_done">Agent finished</string>
+    <string name="agent_channel_done_description">Alerts when a coding agent finishes its work</string>
+    <string name="agent_alert_finished">Finished</string>
+    <string name="agent_alert_test">Agent alerts from this Mac come to this phone</string>
+</resources>

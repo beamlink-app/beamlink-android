@@ -1,0 +1,36 @@
+# Android Client repo
+
+## Build artifacts
+build/
+.gradle/
+app/build/
+app/.cxx/
+
+## QUIC native dependency
+third_party/
+
+## Evidence and logs
+.sisyphus/
+.omo/
+.codex/
+
+## IDE
+*.iml
+.idea/
+
+## Local config
+local.properties
+keystore.properties
+# Your own Firebase project file (optional, see README)
+app/google-services.json
+
+## Temporary
+*.log
+*.tmp
+
+# macOS
+.DS_Store
+
+## Python
+__pycache__/
+*.py[cod]

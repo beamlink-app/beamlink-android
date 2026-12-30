@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Primary colors (Blue) - same for dark -->
+    <color name="primary">#3B82F6</color>
+    <color name="primary_variant">#2563EB</color>
+    <color name="on_primary">#FFFFFF</color>
+
+    <!-- Secondary colors -->
+    <color name="secondary">#818CF8</color>
+    <color name="secondary_variant">#6366F1</color>
+    <color name="on_secondary">#FFFFFF</color>
+
+    <!-- Background colors (dark) -->
+    <color name="background">#0F172A</color>
+    <color name="surface">#1E293B</color>
+    <color name="on_surface">#F1F5F9</color>
+    <color name="on_background">#F8FAFC</color>
+
+    <!-- Status colors (slightly muted for dark) -->
+    <color name="success">#34D399</color>
+    <color name="warning">#FBBF24</color>
+    <color name="error">#F87171</color>
+    <color name="info">#60A5FA</color>
+
+    <!-- Neutral colors (dark) -->
+    <color name="surface_variant">#334155</color>
+    <color name="outline">#475569</color>
+    <color name="outline_variant">#64748B</color>
+</resources>
