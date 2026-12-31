@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material.icons.filled.ExpandMore
@@ -142,9 +143,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.sp
 import com.getbeamlink.protocol.FileEntry
-import com.getbeamlink.model.PairedDevice
+import com.getbeamlink.BeamLinkAppBarTitle
 import com.getbeamlink.ui.CustomToolbarKey
-import com.getbeamlink.ui.SendMachinesDialog
 import com.getbeamlink.ui.LiquidItem
 import com.getbeamlink.ui.SpecialKey
 import com.getbeamlink.ui.liquidJogDirection
@@ -222,50 +222,14 @@ fun TerminalWorkspaceScreen(
     /** 저장된 터미널 글자 크기(sp). 세션 화면 핀치로 바뀐다. */
     fontSizeSp: Int = com.getbeamlink.storage.TERMINAL_FONT_SIZE_DEFAULT_SP,
     onFontSizeChange: (Int) -> Unit = {},
-    /** 폰에 저장된 기기들(지금 붙은 Mac 에 '내 머신 보내기'로 보낼 후보). */
-    devices: List<PairedDevice> = emptyList(),
-    /** 지금 붙은 Mac(첫 인자)에 다른 기기들을 보낸다. */
-    onSendMachines: (PairedDevice, List<PairedDevice>) -> Unit = { _, _ -> },
-    /** 목록 왼쪽 위 화살표. */
+    /** 목록 상단 막대의 기기 단추(기기 변경). */
+    onOpenDevices: () -> Unit = {},
+    /** 목록 상단 막대의 설정 단추. */
+    onOpenSettings: () -> Unit = {},
+    /** 목록이 보일 때의 시스템 뒤로 가기. 세션 화면의 뒤로 가기는 목록으로 온다. */
     onBack: () -> Unit,
-    /*
-     * 목록에서 시스템 뒤로 가기
-     *
-     * 변경 전 정책 - 시스템 뒤로 가기와 왼쪽 위 화살표가 같은 동작(연결을 끊고 기기 화면으로)이었다.
-     * 변경 후 정책 - 둘을 나눠 받는다. 따로 주지 않으면 예전처럼 화살표와 같다.
-     * 변경 이유 - 이 목록이 앱의 첫 화면이 되어, 뒤로 가기는 연결을 끊지 않고 앱을 나가는 동작이어야 한다.
-     * 영향 범위 - 목록이 보일 때의 시스템 뒤로 가기만. 세션 화면의 뒤로 가기는 그대로 목록으로 온다.
-     */
-    onSystemBack: () -> Unit = onBack,
 ) {
     val hubState by repository.state.collectAsState()
-    /*
-     * 터미널 화면에서 '내 머신 보내기'
-     *
-     * 변경 전 정책 - 보내기 버튼은 기기 목록의 '지금 연결된 Mac' 카드에만 있었다. 그런데 연결된 동안에는
-     *   기기 목록을 열 길이 없고(화면·터미널 화면이 덮는다), 터미널에서 뒤로 나오면 연결이 끊겨 버튼이 늘 숨었다.
-     * 변경 후 정책 - 터미널 허브 상단에 같은 버튼을 둔다. 터미널 경로가 붙은 Mac 이 저장된 기기이고 보낼 다른
-     *   기기가 있을 때만 보이고, 누르면 기기 목록과 같은 확인 창을 거쳐 보낸다.
-     * 변경 이유 - VM 두 대 + 에뮬레이터 E2E(2026-12-12)에서 실제 화면으로는 보내기에 닿을 수 없었다.
-     * 영향 범위 - 터미널 허브 상단 버튼과 확인 창만. 보내는 내용·와이어(`machines.offer`)는 그대로.
-     */
-    var offerTarget by remember { mutableStateOf<PairedDevice?>(null) }
-    val offerFrom = hubState.hostFingerprint
-        ?.takeIf { hubState.attached }
-        ?.let { fingerprint -> devices.firstOrNull { it.fingerprint.equals(fingerprint, ignoreCase = true) } }
-    val canOffer = offerFrom != null && MachineOffer.machinesFor(devices, offerFrom.fingerprint).isNotEmpty()
-    offerTarget?.let { target ->
-        val machines = MachineOffer.machinesFor(devices, target.fingerprint)
-        SendMachinesDialog(
-            target = target,
-            machines = machines,
-            onConfirm = {
-                offerTarget = null
-                onSendMachines(target, machines)
-            },
-            onDismiss = { offerTarget = null },
-        )
-    }
     /*
      * 변경 전 정책 - 열려 있던 세션 id를 일반 remember로만 들고 있어, 백그라운드에서 앱
      *   프로세스가 정리된 뒤 복원되면 세션 화면 대신 허브로 돌아갔다.
@@ -354,7 +318,7 @@ fun TerminalWorkspaceScreen(
     val hubListState = rememberLazyListState()
 
     BackHandler(enabled = selectedId != null) { selectedId = null }
-    BackHandler(enabled = selectedId == null) { onSystemBack() }
+    BackHandler(enabled = selectedId == null) { onBack() }
 
     val selected = selectedId?.let { id -> hubState.terminals.firstOrNull { it.id == id } }
     val sessionGroup = remember(selectedId, hubState.terminals, hubState.workspaceMeta) {
@@ -417,8 +381,12 @@ fun TerminalWorkspaceScreen(
                     onReconnectDevice = onReconnectDevice,
                     onSelect = { selectedId = it },
                     onOpened = { selectedId = it },
-                    onSendMachines = if (canOffer) ({ offerTarget = offerFrom }) else null,
-                    onBack = onBack,
+                    onOpenDevices = {
+                        // A session of this Mac must not reopen by id on the Mac chosen next.
+                        selectedId = null
+                        onOpenDevices()
+                    },
+                    onOpenSettings = onOpenSettings,
                 )
             }
         }
@@ -493,9 +461,8 @@ private fun TerminalHubScreen(
     onReconnectDevice: () -> Unit,
     onSelect: (String) -> Unit,
     onOpened: (String) -> Unit,
-    /** '내 머신 보내기' 확인 창 열기. null 이면 버튼을 숨긴다(보낼 기기가 없거나 붙지 않음). */
-    onSendMachines: (() -> Unit)? = null,
-    onBack: () -> Unit,
+    onOpenDevices: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     var showCreate by remember { mutableStateOf(false) }
     var rowActionsFor by remember { mutableStateOf<TerminalInfo?>(null) }
@@ -634,19 +601,22 @@ private fun TerminalHubScreen(
 
     Scaffold(
         topBar = {
+            /*
+             * 워크스페이스 상단 막대
+             *
+             * 변경 전 정책 - 왼쪽 위 화살표(연결을 끊고 기기 화면으로)와 제목, 내 머신 보내기, + 가 있었다.
+             * 변경 후 정책 - 기기 화면과 같은 로고에 기기 변경 · + · 설정을 둔다. 화살표는 없다. 내 머신 보내기는
+             *   기기 관리의 연결된 Mac 카드에서 한다(이제 연결된 채로 기기 관리를 열 수 있다).
+             * 변경 이유 - 워크스페이스가 앱의 첫 화면이라 돌아갈 곳이 없고, 기기와 설정을 여기서 바로 열어야 한다.
+             * 영향 범위 - 목록 화면의 상단 막대만. 세션 화면의 막대와 + 의 동작은 그대로다.
+             */
             TopAppBar(
-                title = { Text("Terminal Workspace") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-                    }
-                },
+                title = { BeamLinkAppBarTitle() },
                 actions = {
-                    // 액션 버튼(내 머신 보내기/+)이 오른쪽 가장자리에 들 붙지 않게
-                    // 간격과 끝 패딩을 준다(WON-224 피드백).
+                    // 액션 버튼이 오른쪽 가장자리에 들 붙지 않게 간격과 끝 패딩을 준다(WON-224 피드백).
                     Row(
                         modifier = Modifier.padding(end = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                     if (state.loading) {
@@ -662,24 +632,12 @@ private fun TerminalHubScreen(
                             )
                         }
                     }
-                    // 내 머신 보내기 — 지금 붙은 Mac 에 폰의 다른 기기들을 보낸다(원격 머신 8단계).
-                    if (onSendMachines != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .combinedClickable(onClick = onSendMachines)
-                                .background(
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(16.dp),
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Filled.Devices,
-                                contentDescription = stringResource(R.string.machines_offer_action),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    IconButton(onClick = onOpenDevices) {
+                        Icon(
+                            Icons.Filled.Devices,
+                            contentDescription = stringResource(R.string.device_switch_title),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     /*
                      * 변경 전 정책 - 상단 바에 'AI 세션 가져오기'(구름) 버튼이 있었다. 누르면 Mac 이 훑은
@@ -711,6 +669,13 @@ private fun TerminalHubScreen(
                             Icons.Filled.Add,
                             contentDescription = stringResource(R.string.terminal_new),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.settings_button),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     }

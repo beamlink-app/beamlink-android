@@ -184,6 +184,8 @@
     <!-- Device list screen -->
     <string name="device_list_title">Paired Devices</string>
     <string name="add_device">Add Device</string>
+    <string name="device_switch_title">Switch device</string>
+    <string name="connect_screen">Connect to the screen</string>
     <string name="device_count_format">%1$d device(s) saved</string>
     <string name="remove">Remove</string>
     <string name="alias_set">Set Alias</string>

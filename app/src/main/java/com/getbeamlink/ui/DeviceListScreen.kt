@@ -94,6 +94,8 @@ fun DeviceListScreen(
     /** 이 지문의 기기로 스크롤한다(홈 기기 행에서 들어왔을 때). 스크롤하면 [onFocusConsumed]. */
     focusFingerprint: String? = null,
     onFocusConsumed: () -> Unit = {},
+    /** 목록 맨 아래에 붙는 직접 입력 카드. */
+    manualEntry: @Composable () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     /*
@@ -225,6 +227,9 @@ fun DeviceListScreen(
                             ?.let { MachineOffer.machinesFor(devices, it).isNotEmpty() },
                         onSendMachines = { pendingMachineOffer = device },
                     )
+                }
+                item(key = "manual-entry") {
+                    Box(Modifier.padding(bottom = 24.dp)) { manualEntry() }
                 }
             }
         }

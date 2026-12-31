@@ -2,8 +2,11 @@ package com.getbeamlink.terminal
 
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.getbeamlink.BeamLinkTheme
 import com.getbeamlink.R
@@ -16,17 +19,18 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** The list is the app's first screen: system back leaves the app, only the arrow leaves the workspace. */
+/** The list is the app's first screen: it has no way back up, only the device and settings buttons. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class TerminalWorkspaceBackTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private fun text(id: Int) = RuntimeEnvironment.getApplication().getString(id)
+
     @Test
-    fun systemBackAndTheArrowAreSeparateOnTheList() {
-        var arrow = 0
-        var system = 0
+    fun theFirstScreenOpensDevicesAndSettingsAndHasNoArrow() {
+        val calls = mutableListOf<String>()
         lateinit var dispatcher: OnBackPressedDispatcher
         compose.setContent {
             dispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
@@ -34,18 +38,20 @@ class TerminalWorkspaceBackTest {
                 TerminalWorkspaceScreen(
                     repository = TerminalRepository(),
                     downloadCoordinator = SharedFileDownloadCoordinator(),
-                    onBack = { arrow += 1 },
-                    onSystemBack = { system += 1 },
+                    onOpenDevices = { calls += "devices" },
+                    onOpenSettings = { calls += "settings" },
+                    onBack = { calls += "back" },
                 )
             }
         }
 
+        compose.onNodeWithText(text(R.string.app_title)).assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithContentDescription(text(R.string.back)).fetchSemanticsNodes().size)
+        compose.onNodeWithContentDescription(text(R.string.device_switch_title)).assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription(text(R.string.terminal_new)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.settings_button)).assertIsDisplayed().performClick()
         compose.runOnIdle { dispatcher.onBackPressed() }
         compose.waitForIdle()
-        assertEquals(0 to 1, arrow to system)
-
-        compose.onNodeWithContentDescription(RuntimeEnvironment.getApplication().getString(R.string.back)).performClick()
-        compose.waitForIdle()
-        assertEquals(1 to 1, arrow to system)
+        assertEquals(listOf("devices", "settings", "back"), calls)
     }
 }

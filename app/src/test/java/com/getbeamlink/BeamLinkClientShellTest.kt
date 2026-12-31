@@ -782,8 +782,10 @@ class BeamLinkClientShellTest {
         assertTrue(disconnectedContent.contains("onConnectDevice = { device, host ->"))
         assertTrue(disconnectedContent.contains("onSaveManualDevice = { host, port, fingerprint ->"))
         assertTrue(source.contains("stringResource(R.string.registered_devices)"))
-        assertTrue(source.contains("stringResource(R.string.manual_entry)"))
-        assertTrue(source.contains("stringResource(R.string.save_device)"))
+        assertTrue(source.contains("ManualEntryCard("))
+        val manualEntry = File("src/main/java/com/getbeamlink/ui/ManualEntryCard.kt").readText()
+        assertTrue(manualEntry.contains("stringResource(R.string.manual_entry)"))
+        assertTrue(manualEntry.contains("stringResource(R.string.save_device)"))
         assertTrue(source.contains("stringResource(R.string.scan_qr)"))
     }
 

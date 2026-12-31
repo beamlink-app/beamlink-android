@@ -83,14 +83,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.SettingsBrightness
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.CallToAction
@@ -124,8 +124,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -180,7 +178,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
@@ -214,6 +211,7 @@ import com.getbeamlink.terminal.TerminalRepository
 import com.getbeamlink.terminal.TerminalWorkspaceScreen
 import com.getbeamlink.ui.CustomToolbarKey
 import com.getbeamlink.ui.DeviceListScreen
+import com.getbeamlink.ui.ManualEntryCard
 import com.getbeamlink.storage.AppSettings
 import com.getbeamlink.storage.AppSettingsStorage
 import com.getbeamlink.storage.CUSTOM_FPS_DEFAULT
@@ -665,6 +663,8 @@ fun BeamLinkApp(
     var showQRScanner by rememberSaveable { mutableStateOf(false) }
     var pendingQRPayload by remember { mutableStateOf<QRPayload?>(null) }
     var showDeviceList by rememberSaveable { mutableStateOf(false) }
+    /** 워크스페이스 상단 막대의 기기 단추로 여는 기기 변경 시트. */
+    var showDeviceSwitcher by remember { mutableStateOf(false) }
     var selectedConnectionHost by rememberSaveable { mutableStateOf<String?>(null) }
     var lastConnectedHost by rememberSaveable { mutableStateOf("") }
     var lastConnectedPort by rememberSaveable { mutableStateOf(0) }
@@ -683,8 +683,6 @@ fun BeamLinkApp(
     var selectedMonitorId by rememberSaveable { mutableStateOf<String?>(null) }
     var fileExplorerState by remember { mutableStateOf(FileExplorerUiState()) }
     val context = LocalContext.current
-    // 터미널 허브의 '내 머신 보내기' 전송(원격 머신 8단계).
-    val machineOfferScope = rememberCoroutineScope()
     val deviceStorage = remember { DeviceStorage(context) }
     val settingsStorage = remember { AppSettingsStorage(context) }
     var devices by remember { mutableStateOf(deviceStorage.getDevices()) }
@@ -700,6 +698,38 @@ fun BeamLinkApp(
     val hasPairedMac = hasPairedMac(devices)
     var currentRoute by rememberSaveable {
         mutableStateOf(if (hasPairedMac && debugAutoconnectEndpoint == null) AppRoute.TERMINALS.name else AppRoute.MAIN.name)
+    }
+    /*
+     * 설정·진단에서 돌아갈 화면
+     *
+     * 변경 전 정책 - 설정과 진단은 기기 화면에서만 열려, 뒤로 가면 늘 기기 화면으로 갔다.
+     * 변경 후 정책 - 연 화면을 기억했다가 그리로 돌아간다(워크스페이스 → 설정 → 진단도 거꾸로 하나씩).
+     * 변경 이유 - 워크스페이스에서 바로 설정을 열고, 진단은 설정 안에서 열린다.
+     * 영향 범위 - 설정·진단·오픈소스 화면의 뒤로 가기와 시스템 뒤로 가기.
+     */
+    var settingsFrom by rememberSaveable { mutableStateOf(AppRoute.MAIN.name) }
+    var diagnosticsFrom by rememberSaveable { mutableStateOf(AppRoute.MAIN.name) }
+
+    fun openSettings() {
+        // A second tap during the slide must not make settings its own way back.
+        if (currentRoute == AppRoute.SETTINGS.name) return
+        settingsFrom = currentRoute
+        currentRoute = AppRoute.SETTINGS.name
+    }
+
+    fun openDiagnostics() {
+        if (currentRoute == AppRoute.DIAGNOSTICS.name) return
+        diagnosticsFrom = currentRoute
+        currentRoute = AppRoute.DIAGNOSTICS.name
+    }
+
+    fun goBack() {
+        currentRoute = when (currentRoute) {
+            AppRoute.OPEN_SOURCE.name -> AppRoute.SETTINGS.name
+            AppRoute.DIAGNOSTICS.name -> diagnosticsFrom
+            AppRoute.SETTINGS.name -> settingsFrom
+            else -> AppRoute.MAIN.name
+        }
     }
     var appSettings by remember { mutableStateOf(settingsStorage.getSettings()) }
     val hevcSupported = remember(appSettings.performanceMode, appSettings.customResolution, appSettings.customFps) {
@@ -823,7 +853,10 @@ fun BeamLinkApp(
     // TERMINALS): leave any other page for it.
     LaunchedEffect(sessionOpenRequest) {
         if (sessionOpenRequest == null) return@LaunchedEffect
+        // These open over the workspace: they must not cover the session that was tapped.
         showDeviceList = false
+        showDeviceSwitcher = false
+        showQRScanner = false
         if (currentRoute != AppRoute.TERMINALS.name) currentRoute = AppRoute.MAIN.name
     }
 
@@ -858,12 +891,23 @@ fun BeamLinkApp(
     }
 
     // Not during the splash: the workspace may be the first route, and back must not swap it for MAIN.
-    BackHandler(enabled = currentRoute != AppRoute.MAIN.name && !showSplash) {
-        currentRoute = AppRoute.MAIN.name
-    }
+    BackHandler(enabled = currentRoute != AppRoute.MAIN.name && !showSplash) { goBack() }
 
+    /*
+     * 기기 화면에서 뒤로 가기
+     *
+     * 변경 전 정책 - 두 번 누르면 앱을 닫았다.
+     * 변경 후 정책 - 등록이 끝난 Mac 이 있으면 워크스페이스로 가고 마지막 Mac 에 다시 붙는다. 없으면 예전과 같다.
+     * 변경 이유 - 등록한 Mac 이 있으면 첫 화면은 워크스페이스이고, 기기 화면은 화면 연결을 거쳐 잠깐 오는 곳이다.
+     * 영향 범위 - 연결이 없는 기기 화면의 시스템 뒤로 가기. 연결 중·연결됨의 뒤로 가기(연결 끊기)는 그대로다.
+     */
     BackHandler(enabled = currentRoute == AppRoute.MAIN.name && !showSplash && appSettings.onboardingComplete) {
-        leaveOnSecondBack { (context as? Activity)?.finish() }
+        if (hasPairedMac) {
+            terminalReconnectRequested = true
+            currentRoute = AppRoute.TERMINALS.name
+        } else {
+            leaveOnSecondBack { (context as? Activity)?.finish() }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -910,9 +954,13 @@ fun BeamLinkApp(
                 deviceStorage.setAlias(device, alias)
                 refreshDevices()
             },
-            onOpenSettings = { currentRoute = AppRoute.SETTINGS.name },
-            onOpenDiagnostics = { currentRoute = AppRoute.DIAGNOSTICS.name },
+            onOpenSettings = { openSettings() },
+            onOpenDiagnostics = { openDiagnostics() },
             onOpenTerminalWorkspace = { currentRoute = AppRoute.TERMINALS.name },
+            showDeviceSwitcher = showDeviceSwitcher,
+            onShowDeviceSwitcherChange = { showDeviceSwitcher = it },
+            onOpenScreenHome = { currentRoute = AppRoute.MAIN.name },
+            onLeaveWorkspace = { leaveWorkspace() },
             sessionOpenRequest = sessionOpenRequest,
             terminalDisconnectRequested = terminalDisconnectRequested,
             onTerminalDisconnectHandled = { terminalDisconnectRequested = false },
@@ -983,17 +1031,18 @@ fun BeamLinkApp(
                             deviceStorage.setTrusted(device, trusted)
                             refreshDevices()
                         },
-                        onBack = { currentRoute = AppRoute.MAIN.name },
+                        onBack = { goBack() },
                         onOpenOpenSource = { currentRoute = AppRoute.OPEN_SOURCE.name },
+                        onOpenDiagnostics = { openDiagnostics() },
                     )
                     AppRoute.DIAGNOSTICS.name -> DiagnosticsScreen(
                         client = client,
                         settings = appSettings,
                         hevcSupported = hevcSupported,
-                        onBack = { currentRoute = AppRoute.MAIN.name },
+                        onBack = { goBack() },
                     )
                     AppRoute.OPEN_SOURCE.name -> OpenSourceLicensesScreen(
-                        onBack = { currentRoute = AppRoute.SETTINGS.name },
+                        onBack = { goBack() },
                     )
                     AppRoute.DEVICES.name -> {
                         LaunchedEffect(Unit) {
@@ -1027,7 +1076,6 @@ fun BeamLinkApp(
                             hasPairedMac
                         if (showTerminalOverlay) {
                             Box(Modifier.fillMaxSize()) {
-                                MainContentLayer(backgroundForTerminal = true)
                                 // Terminal-only use: the control link stays alive but the
                                 // expensive H.264 pipeline is stopped (the host honors
                                 // STOP_VIDEO; nothing renders here anyway). Leaving the
@@ -1054,13 +1102,8 @@ fun BeamLinkApp(
                                     onFontSizeChange = { size ->
                                         saveSettings(appSettings.copy(terminalFontSizeSp = size))
                                     },
-                                    devices = devices,
-                                    onSendMachines = { target, machines ->
-                                        machineOfferScope.launch {
-                                            val result = MachineOffer.send(terminalRepository, machines, target.fingerprint)
-                                            Toast.makeText(context, MachineOffer.describe(context, result), Toast.LENGTH_LONG).show()
-                                        }
-                                    },
+                                    onOpenDevices = { showDeviceSwitcher = true },
+                                    onOpenSettings = { openSettings() },
                                     onBack = {
                                 /*
                                  변경 전 정책
@@ -1087,18 +1130,15 @@ fun BeamLinkApp(
                                    홈/toolbar disconnect 설정과 사용자 lock/sleep
                                    preference는 그대로다.
                                  */
-                                leaveWorkspace()
-                                },
-                                    /*
-                                     * 워크스페이스에서 시스템 뒤로 가기
-                                     *
-                                     * 변경 전 정책 - 화살표와 같이 연결을 끊고 기기 화면으로 갔다.
-                                     * 변경 후 정책 - 두 번 누르면 앱을 뒤로 내린다. 연결을 끊지 않고 화면도 그대로 남겨,
-                                     *   돌아오면 이어서 쓴다. 화면 연결 중에 들어온 워크스페이스는 예전처럼 나간다.
-                                     * 변경 이유 - 첫 화면에서 뒤로 가기는 앱을 나가는 동작이고, 연결은 끊기지 않아야 한다.
-                                     * 영향 범위 - 터미널 전용 연결의 목록에서 시스템 뒤로 가기만. 화살표는 그대로다.
-                                     */
-                                    onSystemBack = {
+                                        /*
+                                         * 워크스페이스에서 시스템 뒤로 가기
+                                         *
+                                         * 변경 전 정책 - 위와 같이 연결을 끊고 기기 화면으로 갔다.
+                                         * 변경 후 정책 - 두 번 누르면 앱을 뒤로 내린다. 연결을 끊지 않고 화면도 그대로 남겨,
+                                         *   돌아오면 이어서 쓴다. 화면 연결 중에 들어온 워크스페이스만 위 정책대로 나간다.
+                                         * 변경 이유 - 첫 화면에서 뒤로 가기는 앱을 나가는 동작이고, 연결은 끊기지 않아야 한다.
+                                         * 영향 범위 - 터미널 전용 연결의 목록에서 시스템 뒤로 가기만.
+                                         */
                                         val fromScreenLink = connectionState != ConnectionState.IDLE && !terminalOnlySession
                                         if (fromScreenLink) {
                                             leaveWorkspace()
@@ -1107,6 +1147,17 @@ fun BeamLinkApp(
                                         }
                                     },
                                 )
+                                /*
+                                 * 워크스페이스 위에 뜨는 화면들
+                                 *
+                                 * 변경 전 정책 - 연결을 맡은 MainContent 를 워크스페이스 밑에 깔았다. 거기 딸린 기기 관리·QR
+                                 *   스캔은 워크스페이스에 가려, 연결을 끊고 기기 화면으로 나가야 열 수 있었다.
+                                 * 변경 후 정책 - 위에 얹는다. 이때 MainContent 는 기기 화면과 화면 연결을 그리지 않고, 기기
+                                 *   변경 시트·기기 관리·QR 스캔만 필요할 때 그린다.
+                                 * 변경 이유 - 연결을 유지한 채 워크스페이스에서 기기를 바꾸고 추가하고 관리해야 한다.
+                                 * 영향 범위 - TERMINALS 화면의 겹치는 순서. 연결 수명과 자동 재연결은 그대로 MainContent 가 맡는다.
+                                 */
+                                MainContentLayer(backgroundForTerminal = true)
                             }
                         } else {
                             MainContentLayer()
@@ -1149,6 +1200,12 @@ fun MainContent(
     onOpenSettings: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenTerminalWorkspace: () -> Unit = {},
+    showDeviceSwitcher: Boolean = false,
+    onShowDeviceSwitcherChange: (Boolean) -> Unit = {},
+    /** 화면 연결과 그 진행·오류는 기기 화면(MAIN)이 보여 준다. 워크스페이스에서 화면 연결을 걸면 그리로 간다. */
+    onOpenScreenHome: () -> Unit = {},
+    /** 연결을 끊고 기기 화면으로. 마지막 Mac 을 지웠을 때 쓴다. */
+    onLeaveWorkspace: () -> Unit = {},
     /** A notification tap to connect for; TerminalWorkspaceScreen opens the session. */
     sessionOpenRequest: SessionOpenRequest? = null,
     terminalDisconnectRequested: Boolean = false,
@@ -3058,7 +3115,29 @@ fun MainContent(
         reconnectLastMac()
     }
 
-    BackHandler(enabled = !backgroundForTerminal && (showDeviceList || isConnected || connectionState == ConnectionState.CONNECTING)) {
+    /*
+     * 설정을 보고 돌아온 워크스페이스의 재연결
+     *
+     * 변경 전 정책 - 설정·진단을 보는 동안에는 연결을 맡은 이 화면이 없다. 그사이 연결이 끊기면 자동 재연결이
+     *   이미 사라진 화면의 scope 에서 시작돼 바로 취소되고, 상태만 연결 중으로 남았다. 당겨서 새로고침도 연결
+     *   중이면 건너뛰어 앱을 나갔다 와야 복구됐다.
+     * 변경 후 정책 - 워크스페이스로 들어왔을 때 끊긴 상태인데 아무도 걸고 있지 않으면 자동 재연결을 다시 시작한다.
+     *   나가는 화면의 재연결은 전환이 끝나야 취소되므로 그 뒤에 본다.
+     * 변경 이유 - 워크스페이스에서 설정을 바로 열게 되어 이 경로가 흔해졌다.
+     * 영향 범위 - 워크스페이스에 들어온 직후 한 번. 연결이 살아 있거나 거는 중이면 아무것도 하지 않는다.
+     */
+    val latestConnectionState by rememberUpdatedState(connectionState)
+    LaunchedEffect(Unit) {
+        if (!backgroundForTerminal) return@LaunchedEffect
+        delay(WORKSPACE_ENTER_SETTLE_MS)
+        val dialing = ConnectionGuard.connecting.get() ||
+            ConnectionGuard.pendingUserConnect.get() != null ||
+            ConnectionGuard.reconnectJob.get()?.isActive == true
+        val down = latestConnectionState == ConnectionState.CONNECTING || latestConnectionState == ConnectionState.ERROR
+        if (down && !dialing) autoReconnectRef.get()?.invoke(true)
+    }
+
+    BackHandler(enabled = showDeviceList || (!backgroundForTerminal && (isConnected || connectionState == ConnectionState.CONNECTING))) {
         when {
             showDeviceList -> onShowDeviceListChange(false)
             isConnected || connectionState == ConnectionState.CONNECTING -> requestDisconnect(client)
@@ -3081,6 +3160,12 @@ fun MainContent(
     //   섞이면 다른 Mac 으로 보거나 그 반대가 됐다.
     // 변경 후 정책 - 터미널 저장소가 붙어 있는 Mac 의 지문으로 판정한다(지문을 아직 모르면 호스트 비교).
     //   다른 Mac 이면 사용자 연결로 건다 — 진행 중인 자동 연결에 밀려 버려지지 않는다.
+    //
+    // 변경 전 정책 - 고른 Mac 에 붙지 못하면 워크스페이스는 아무 말 없이 비었고, 당겨서 새로고침하면 이전 Mac 에
+    //   다시 붙었다.
+    // 변경 후 정책 - 고른 순간부터 다시 걸 주소를 그 Mac 으로 바꾸고, 붙지 못하면 알린다.
+    // 이유 - 워크스페이스에서 바로 Mac 을 바꾸게 되어, 실패한 뒤에도 고른 Mac 을 다시 시도해야 한다.
+    // 영향 범위 - 사용자가 고른 워크스페이스 연결의 실패 안내와 다음 재시도 주소.
     fun openTerminalWorkspace(device: PairedDevice, host: String) {
         val hub = TerminalHub.repository.state.value
         val attachedMac = hub.hostFingerprint
@@ -3090,7 +3175,14 @@ fun MainContent(
             client?.endpoint?.host == host
         }
         if (!alreadyHere) {
-            connectToEndpoint(host, device.port, device.fingerprint, pairingPayload = null, terminalOnly = true, userInitiated = true)
+            onLastConnectionSaved(host, device.port, device.fingerprint)
+            connectToEndpoint(host, device.port, device.fingerprint, pairingPayload = null, terminalOnly = true, userInitiated = true) { connected ->
+                // Replaced by a newer choice: that one reports for itself.
+                if (connected || ConnectionGuard.pendingUserConnect.get() != null) return@connectToEndpoint
+                Handler(Looper.getMainLooper()).post {
+                    Toast.makeText(context, R.string.connect_failed, Toast.LENGTH_LONG).show()
+                }
+            }
         }
         onOpenTerminalWorkspace()
     }
@@ -3170,8 +3262,43 @@ fun MainContent(
                  * 영향 범위 - QR 확인 단추. 승인 뒤 저장 내용(주소·Tailscale·포트·토큰)은 그대로.
                  */
                 connectToEndpoint(host, payload.port, payload.fingerprint, pairingPayload = payload, userInitiated = true)
+                // Pairing continues as a screen connection, which MAIN shows.
+                if (backgroundForTerminal) {
+                    onShowDeviceListChange(false)
+                    onOpenScreenHome()
+                }
             },
             onDismiss = { onPendingQRPayloadChange(null) },
+        )
+    }
+
+    if (showDeviceSwitcher) {
+        DeviceSwitcherSheet(
+            devices = devices,
+            connectedHost = client?.endpoint?.host?.takeIf { isConnected },
+            onSwitch = { device ->
+                onShowDeviceSwitcherChange(false)
+                val host = device.tailscaleHost?.takeIf { it.isNotBlank() } ?: device.macAddress
+                onSelectedConnectionHostChange(host)
+                openTerminalWorkspace(device, host)
+            },
+            onConnectDevice = { device, host ->
+                onShowDeviceSwitcherChange(false)
+                onSelectedConnectionHostChange(host)
+                connectToEndpoint(host, device.port, device.fingerprint, pairingPayload = null, userInitiated = true)
+                onOpenScreenHome()
+            },
+            onManageDevice = { device ->
+                onShowDeviceSwitcherChange(false)
+                focusedDeviceFingerprint = device.fingerprint
+                onShowDeviceListChange(true)
+            },
+            onAddDevice = {
+                onShowDeviceSwitcherChange(false)
+                onPendingQRPayloadChange(null)
+                onShowQRScannerChange(true)
+            },
+            onDismiss = { onShowDeviceSwitcherChange(false) },
         )
     }
 
@@ -3208,6 +3335,19 @@ fun MainContent(
                     onSelectedConnectionHostChange(host)
                     onShowDeviceListChange(false)
                     connectToEndpoint(host, device.port, device.fingerprint, pairingPayload = null, userInitiated = true)
+                    if (backgroundForTerminal) onOpenScreenHome()
+                },
+                manualEntry = {
+                    ManualEntryCard(
+                        initialPort = DEFAULT_PORT,
+                        connecting = connectionState == ConnectionState.CONNECTING,
+                        // 기기 화면의 직접 입력과 같다: 저장하지 않고 연결해 페어링 승인을 요청한다.
+                        onSaveManualDevice = { host, port, fingerprint ->
+                            onShowDeviceListChange(false)
+                            connectToEndpoint(host, port, fingerprint, pairingPayload = null, userInitiated = true)
+                            if (backgroundForTerminal) onOpenScreenHome()
+                        },
+                    )
                 },
                 onOpenTerminal = { device ->
                     // Terminal-only path: no video bootstrap, the workspace is the
@@ -3223,15 +3363,39 @@ fun MainContent(
                         if (saved) onRefreshDevices()
                     }
                 },
+                /*
+                 * 쓰고 있는 Mac 삭제
+                 *
+                 * 변경 전 정책 - 기기 관리는 연결이 없을 때만 열려, 지워도 기록만 없앴다.
+                 * 변경 후 정책 - 워크스페이스에서 쓰던 Mac 을 지우면 등록이 끝난 다른 Mac 으로 바꾼다. 남은 Mac 이 없으면
+                 *   연결을 끊고 기기 화면으로 간다. 쓰지 않는 Mac 은 예전처럼 기록만 없앤다.
+                 * 변경 이유 - 연결된 채로 기기 관리를 열 수 있어, 지운 Mac 에 계속 붙어 있으면 안 된다.
+                 * 영향 범위 - 워크스페이스에서 연 기기 관리의 삭제. 기기 화면에서 연 경우는 그대로다.
+                 */
                 onRemoveDevice = { device: PairedDevice ->
+                    val current = TerminalHub.repository.state.value.hostFingerprint ?: lastConnectedFingerprint
                     deviceStorage.removeDevice(device)
                     // The last record of that Mac is gone: so is its push key (PushReceiver).
                     if (deviceStorage.getDevices().none { it.fingerprint.equals(device.fingerprint, ignoreCase = true) }) {
                         PushStore(context).forgetKey(device.fingerprint)
                     }
                     onRefreshDevices()
+                    val next = deviceStorage.getMostRecentPairedDevice()
+                    if (backgroundForTerminal && next == null) {
+                        ConnectionGuard.reconnectJob.get()?.cancel()
+                        onShowDeviceListChange(false)
+                        onLeaveWorkspace()
+                    } else if (backgroundForTerminal && next != null && current.equals(device.fingerprint, ignoreCase = true)) {
+                        com.getbeamlink.terminal.LastTerminalStore.clear(context)
+                        val host = next.tailscaleHost?.takeIf { it.isNotBlank() } ?: next.macAddress
+                        onSelectedConnectionHostChange(host)
+                        openTerminalWorkspace(next, host)
+                    }
                 }
             )
+        } else if (backgroundForTerminal) {
+            // Over the workspace there is no device screen to draw; an empty layer lets touches through.
+            Spacer(Modifier.fillMaxSize())
         } else {
         Scaffold(
             modifier = Modifier
@@ -3240,23 +3404,7 @@ fun MainContent(
             topBar = {
                 if (showHomeAppBar) {
                     TopAppBar(
-                        title = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.mipmap.ic_launcher_foreground),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(28.dp),
-                                    tint = Color.Unspecified
-                                )
-                                Text(
-                                    text = stringResource(id = R.string.app_title),
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        },
+                        title = { BeamLinkAppBarTitle() },
                         actions = {
                             IconButton(onClick = { onShowDeviceListChange(true) }) {
                                 Icon(
@@ -3400,7 +3548,7 @@ fun MainContent(
     // 화면연결 진입/종료도 터미널과 같은 push/pop 수평 슬라이드로
     // 통일한다(예전 아래 1/4 올라옴+페이드 제거).
     AnimatedContent(
-        targetState = (isConnected || isReconnecting) && !terminalOnlySession,
+        targetState = (isConnected || isReconnecting) && !terminalOnlySession && !backgroundForTerminal,
         transitionSpec = {
             if (targetState) NavigationTransitions.push() else NavigationTransitions.pop()
         },
@@ -3782,16 +3930,6 @@ fun ConnectionScreen(
     onOpenDevice: (PairedDevice) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var host by rememberSaveable(initialHost) { mutableStateOf(initialHost) }
-    var port by rememberSaveable(initialPort) { mutableStateOf(initialPort) }
-    var fingerprint by rememberSaveable(initialFingerprint) { mutableStateOf(initialFingerprint) }
-    var manualEntryExpanded by rememberSaveable { mutableStateOf(false) }
-
-    val canConnect = host.isNotBlank() &&
-            fingerprint.isNotBlank() &&
-            port.toIntOrNull() in 1..65535 &&
-            connectionState != ConnectionState.CONNECTING
-
     Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -3837,135 +3975,13 @@ fun ConnectionScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { manualEntryExpanded = !manualEntryExpanded },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.manual_entry),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = if (manualEntryExpanded) "−" else "+",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    if (manualEntryExpanded) {
-                        OutlinedTextField(
-                            value = host,
-                            onValueChange = { host = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text(stringResource(id = R.string.host_label)) },
-                            placeholder = { Text(stringResource(id = R.string.host_hint)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Wifi,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                            )
-                        )
-
-                        OutlinedTextField(
-                            value = port,
-                            onValueChange = { port = it.filter(Char::isDigit) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            label = { Text(stringResource(id = R.string.port_label)) },
-                            placeholder = { Text(stringResource(id = R.string.port_hint)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Settings,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                            )
-                        )
-
-                        OutlinedTextField(
-                            value = fingerprint,
-                            onValueChange = { fingerprint = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text(stringResource(id = R.string.fingerprint_label)) },
-                            placeholder = { Text(stringResource(id = R.string.fingerprint_hint)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                            )
-                        )
-
-                        Button(
-                            onClick = {
-                                val trimmedHost = host.trim()
-                                val trimmedFingerprint = fingerprint.trim()
-                                val parsedPort = port.toIntOrNull() ?: return@Button
-                                if (trimmedHost.isBlank() || trimmedFingerprint.isBlank() || parsedPort !in 1..65535) {
-                                    return@Button
-                                }
-                                onSaveManualDevice(trimmedHost, parsedPort, trimmedFingerprint)
-                                // 다음 추가도 무조건 수동 입력으로 시작한다.
-                                host = ""
-                                fingerprint = ""
-                                port = DEFAULT_PORT
-                            },
-                            enabled = canConnect,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.save_device),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-            }
+            ManualEntryCard(
+                initialHost = initialHost,
+                initialPort = initialPort,
+                initialFingerprint = initialFingerprint,
+                connecting = connectionState == ConnectionState.CONNECTING,
+                onSaveManualDevice = onSaveManualDevice,
+            )
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -4123,14 +4139,18 @@ private fun HomeMacInstallBanner(onDownloadMac: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomeDeviceRow(
     device: PairedDevice,
     connectedHost: String?,
     onConnectDevice: (PairedDevice, String) -> Unit,
     onOpenTerminal: (PairedDevice) -> Unit,
-    /** 행(단추 밖)을 눌렀다 — 기기 관리에서 이 기기를 연다. */
+    /** 행(단추 밖)을 눌렀다 — 기기 화면은 기기 관리에서 이 기기를 열고, 기기 변경 시트는 이 Mac 으로 바꾼다. */
     onOpen: () -> Unit = {},
+    onLongPress: (() -> Unit)? = null,
+    /** 기기 변경 시트의 행: 행 자체가 워크스페이스를 열어 터미널 단추를 빼고, 화면 연결은 재생 아이콘으로 보인다. */
+    inSwitcher: Boolean = false,
 ) {
     var connectMenuExpanded by remember { mutableStateOf(false) }
     val tailscaleHost = device.tailscaleHost?.takeIf { it.isNotBlank() && !it.equals(device.macAddress, ignoreCase = true) }
@@ -4145,7 +4165,7 @@ private fun HomeDeviceRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onOpen)
+            .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -4187,12 +4207,14 @@ private fun HomeDeviceRow(
                 maxLines = 1,
             )
         }
-        IconButton(onClick = { onOpenTerminal(device) }) {
-            Icon(
-                imageVector = Icons.Default.Terminal,
-                contentDescription = "Terminal Workspace",
-                tint = MaterialTheme.colorScheme.primary,
-            )
+        if (!inSwitcher) {
+            IconButton(onClick = { onOpenTerminal(device) }) {
+                Icon(
+                    imageVector = Icons.Default.Terminal,
+                    contentDescription = "Terminal Workspace",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
         Box {
             Button(
@@ -4203,10 +4225,15 @@ private fun HomeDeviceRow(
                         connectMenuExpanded = true
                     }
                 },
+                modifier = if (inSwitcher) Modifier.size(width = 48.dp, height = 44.dp) else Modifier,
                 shape = RoundedCornerShape(12.dp),
-                contentPadding = ButtonDefaults.ContentPadding,
+                contentPadding = if (inSwitcher) PaddingValues(0.dp) else ButtonDefaults.ContentPadding,
             ) {
-                Text(stringResource(R.string.connect_button))
+                if (inSwitcher) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.connect_screen))
+                } else {
+                    Text(stringResource(R.string.connect_button))
+                }
             }
             DropdownMenu(
                 expanded = connectMenuExpanded,
@@ -4230,6 +4257,108 @@ private fun HomeDeviceRow(
                 }
             }
         }
+    }
+}
+
+/**
+ * 워크스페이스에서 여는 기기 변경 시트. 행을 누르면 그 Mac 의 워크스페이스로 바꾸고, 재생 단추는 화면 연결,
+ * 길게 누르면 기기 관리를 연다. 맨 아래에 기기 추가(QR 스캔)가 있다.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DeviceSwitcherSheet(
+    devices: List<PairedDevice>,
+    connectedHost: String?,
+    onSwitch: (PairedDevice) -> Unit,
+    onConnectDevice: (PairedDevice, String) -> Unit,
+    onManageDevice: (PairedDevice) -> Unit,
+    onAddDevice: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // Opening half way would hide the add button below the fold.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        DeviceSwitcherContent(
+            devices = devices,
+            connectedHost = connectedHost,
+            onSwitch = onSwitch,
+            onConnectDevice = onConnectDevice,
+            onManageDevice = onManageDevice,
+            onAddDevice = onAddDevice,
+        )
+    }
+}
+
+@Composable
+internal fun DeviceSwitcherContent(
+    devices: List<PairedDevice>,
+    connectedHost: String?,
+    onSwitch: (PairedDevice) -> Unit,
+    onConnectDevice: (PairedDevice, String) -> Unit,
+    onManageDevice: (PairedDevice) -> Unit,
+    onAddDevice: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.device_switch_title),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        // The list scrolls on its own so that adding a device stays in reach.
+        Column(
+            modifier = Modifier
+                .heightIn(max = 380.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            devices.forEach { device ->
+                HomeDeviceRow(
+                    device = device,
+                    connectedHost = connectedHost,
+                    onConnectDevice = onConnectDevice,
+                    onOpenTerminal = onSwitch,
+                    onOpen = { onSwitch(device) },
+                    onLongPress = { onManageDevice(device) },
+                    inSwitcher = true,
+                )
+            }
+        }
+        OutlinedButton(
+            onClick = onAddDevice,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(stringResource(R.string.add_device))
+        }
+    }
+}
+
+/** 앱 로고와 이름. 기기 화면과 워크스페이스의 상단 막대가 같이 쓴다. */
+@Composable
+internal fun BeamLinkAppBarTitle() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            painter = painterResource(id = R.mipmap.ic_launcher_foreground),
+            contentDescription = null,
+            modifier = Modifier.size(28.dp),
+            tint = Color.Unspecified,
+        )
+        Text(
+            text = stringResource(id = R.string.app_title),
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }
 
@@ -6451,6 +6580,8 @@ private const val BEAMLINK_PREFS = "beamlink_prefs"
 private const val PREF_DEVICE_ID = "device_id"
 private const val PREF_CLIENT_FINGERPRINT = "client_public_key_fingerprint"
 private const val BACK_EXIT_INTERVAL_MS = 2_000L
+/** 화면 전환(350ms)이 끝나 나가는 화면의 재연결이 취소된 뒤. */
+private const val WORKSPACE_ENTER_SETTLE_MS = 600L
 
 enum class ConnectionState {
     IDLE,
@@ -6467,8 +6598,9 @@ private fun navTransitionSpec(from: String, to: String): ContentTransform =
     if (navDepth(to) > navDepth(from)) NavigationTransitions.push() else NavigationTransitions.pop()
 
 private fun navDepth(route: String): Int = when (route) {
-    AppRoute.SETTINGS.name, AppRoute.DIAGNOSTICS.name, AppRoute.TERMINALS.name -> 1
-    AppRoute.OPEN_SOURCE.name -> 2
+    AppRoute.TERMINALS.name -> 1
+    AppRoute.SETTINGS.name -> 2
+    AppRoute.DIAGNOSTICS.name, AppRoute.OPEN_SOURCE.name -> 3
     else -> 0
 }
 

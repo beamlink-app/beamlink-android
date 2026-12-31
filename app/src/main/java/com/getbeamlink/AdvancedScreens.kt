@@ -120,6 +120,7 @@ fun SettingsScreen(
     onToggleTrusted: (PairedDevice, Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenOpenSource: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
 ) {
     val context = LocalContext.current
     Scaffold(
@@ -640,6 +641,12 @@ fun SettingsScreen(
                         text = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                SettingsActionRow(
+                    label = stringResource(R.string.diagnostics),
+                    description = stringResource(R.string.diag_connection_stats),
+                ) {
+                    onOpenDiagnostics()
                 }
             }
 
