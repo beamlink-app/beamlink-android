@@ -1029,7 +1029,7 @@ private fun ProjectCard(
     onRowLongPress: (TerminalInfo) -> Unit,
     onProjectLongPress: (WorkspaceProject) -> Unit,
 ) {
-    val showFolders = section.folders.size > 1
+    val project = section.project
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1070,7 +1070,8 @@ private fun ProjectCard(
             )
             if (!collapsed) {
                 section.folders.forEach { folderSection ->
-                    if (showFolders) {
+                    val showsRow = project.showsRow(folderSection.folder)
+                    if (showsRow) {
                         FolderHeader(
                             folder = folderSection.folder,
                             count = folderSection.terminals.size,
@@ -1080,12 +1081,12 @@ private fun ProjectCard(
                     folderSection.terminals.forEach { row ->
                         TerminalRow(
                             row,
-                            indent = if (showFolders) HubFolderRowIndent else HubProjectRowIndent,
+                            indent = if (showsRow) HubFolderRowIndent else HubProjectRowIndent,
                             onSelect = onSelect,
                         ) { onRowLongPress(it) }
                     }
                 }
-                if (section.terminals.isEmpty() && !showFolders) {
+                if (section.terminals.isEmpty() && project.folders.none(project::showsRow)) {
                     Text(
                         stringResource(R.string.project_no_sessions_hint),
                         style = MaterialTheme.typography.bodySmall,

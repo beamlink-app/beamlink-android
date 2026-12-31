@@ -27,6 +27,8 @@ data class WorkspaceFolder(
     /** true면 워크트리가 아니라 프로젝트 폴더 안의 내부 저장소(서브모듈 또는 독립
      *  저장소) 체크아웃이다(Mac meta의 kind: submodule/repo). */
     val isInnerRepo: Boolean = false,
+    /** An independent repo inside a project folder that is not a repo itself (kind: repo). */
+    val isNestedRepo: Boolean = false,
 )
 
 data class WorkspaceProject(
@@ -34,7 +36,21 @@ data class WorkspaceProject(
     val path: String,
     /** Main checkout first, then the other worktrees. */
     val folders: List<WorkspaceFolder>,
-)
+) {
+    /*
+     * 변경 전 정책 - 폴더가 둘 이상일 때만 폴더 행을 보였다. 워크트리가 1개인 저장소는 세션만 나왔고,
+     *   저장소가 아닌 폴더 안에 독립 저장소가 있으면 그 폴더에도 "기본" 행이 붙었다.
+     * 변경 후 정책 - git 저장소는 폴더가 하나여도 기본 행(브랜치)을 보인다. 저장소가 아닌 폴더는 기본 행
+     *   없이 세션을 바로 보인다. Mac은 저장소가 아니어도 기본 폴더를 보내므로, 브랜치가 없고 혼자이거나
+     *   안에 독립 저장소가 있으면 저장소가 아닌 것으로 본다.
+     * 변경 이유 - Mac 사이드바와 같은 모양으로, 프로젝트마다 달라지지 않게.
+     * 영향 범위 - 허브의 프로젝트 카드. 세션을 묶는 규칙과 탭 구성은 그대로다.
+     */
+    fun showsRow(folder: WorkspaceFolder): Boolean {
+        val plain = folders.size == 1 || folders.any { it.isNestedRepo }
+        return !(plain && folder.isMain && folder.branch == null)
+    }
+}
 
 /** Projects and session folders the Mac workspace published (version 1). */
 data class WorkspaceMeta(
@@ -66,6 +82,7 @@ object WorkspaceMetaWire {
                                 branch = tree.optString("branch").takeIf { it.isNotEmpty() && it != "null" },
                                 isMain = tree.optBoolean("isMain"),
                                 isInnerRepo = tree.optString("kind") in setOf("submodule", "repo"),
+                                isNestedRepo = tree.optString("kind") == "repo",
                             ),
                         )
                     }

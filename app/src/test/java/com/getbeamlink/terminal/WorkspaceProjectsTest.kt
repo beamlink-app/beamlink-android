@@ -145,6 +145,38 @@ class WorkspaceProjectsTest {
     }
 
     @Test
+    fun aRepositoryShowsItsMainRowAndAPlainFolderDoesNot() {
+        val meta = WorkspaceMetaWire.parse(
+            JSONObject(
+                """
+                {"version": 1, "projects": [
+                  {"name": "one", "path": "/p/one", "worktrees": [
+                    {"path": "/p/one", "name": "기본", "branch": "main", "isMain": true, "kind": "worktree"}]},
+                  {"name": "plain", "path": "/p/plain", "worktrees": [
+                    {"path": "/p/plain", "name": "기본", "branch": null, "isMain": true, "kind": "worktree"}]},
+                  {"name": "holder", "path": "/p/holder", "worktrees": [
+                    {"path": "/p/holder", "name": "기본", "branch": null, "isMain": true, "kind": "worktree"},
+                    {"path": "/p/holder/lib", "name": "lib", "branch": "main", "isMain": false, "kind": "repo"}]},
+                  {"name": "detached", "path": "/p/detached", "worktrees": [
+                    {"path": "/p/detached", "name": "기본", "branch": null, "isMain": true, "kind": "worktree"},
+                    {"path": "/p/detached/sub", "name": "sub", "branch": "main", "isMain": false, "kind": "submodule"}]},
+                  {"name": "unlisted", "path": "/p/unlisted", "worktrees": []}
+                ]}
+                """.trimIndent(),
+            ),
+        )
+        val rows = meta.projects.associate { project ->
+            project.name to project.folders.filter(project::showsRow).map { it.path }
+        }
+        assertEquals(listOf("/p/one"), rows["one"])
+        assertEquals(emptyList<String>(), rows["plain"])
+        assertEquals(listOf("/p/holder/lib"), rows["holder"])
+        // 브랜치 없이 커밋을 꺼내 둔 저장소도 서브모듈이 있으면 기본 행을 지킨다.
+        assertEquals(listOf("/p/detached", "/p/detached/sub"), rows["detached"])
+        assertEquals(emptyList<String>(), rows["unlisted"])
+    }
+
+    @Test
     fun sessionTabsAreTheFolderInCreationOrder() {
         val meta = WorkspaceMetaWire.parse(metaJson)
         val grouping = groupByProject(
