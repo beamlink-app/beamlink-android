@@ -48,8 +48,8 @@ val hasReleaseSigning = listOf(
  * 역할). 릴리스 절차: ① 이 상수를 새 스토어 버전으로 올려 커밋 ② 이 플래그로
  * AAB/APK 빌드 ③ 후속 커밋으로 devReleaseAnchor를 릴리스 커밋으로 갱신.
  */
-val devBaseVersionCode = 310
-val devBaseVersionName = "0.12.0-beta.37"
+val devBaseVersionCode = 320
+val devBaseVersionName = "0.12.0-beta.38"
 val devReleaseAnchor = "9e3ce2a"
 val isStoreRelease = providers.gradleProperty("beamlinkRelease").getOrElse("0") == "1"
 
