@@ -4166,7 +4166,7 @@ private fun HomeDeviceRow(
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
             .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
-            .padding(12.dp),
+            .padding(horizontal = 12.dp, vertical = if (inSwitcher) 6.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
