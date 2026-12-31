@@ -49,6 +49,7 @@ object PushRegistration {
                     notificationsEnabled = NotificationManagerCompat.from(app).areNotificationsEnabled(),
                     currentToken = ::fcmToken,
                     relayRegister = ::relayRegister,
+                    setAutoInit = ::setFirebaseAutoInit,
                 )
             }.onFailure { error -> Log.w(TAG, "push registration skipped: ${error.javaClass.simpleName}: ${error.message}") }
         }
@@ -70,7 +71,17 @@ object PushRegistration {
         notificationsEnabled: Boolean,
         currentToken: suspend () -> String,
         relayRegister: suspend (String) -> String,
+        setAutoInit: (Boolean) -> Unit = {},
     ) {
+        /*
+         * 변경 전 정책 - Firebase가 앱을 켤 때마다 스스로 시작해, 알림을 허용하지 않아도 이 설치의 ID를
+         *   Google에 등록했다.
+         * 변경 후 정책 - 스스로 시작하지 않는다(Manifest). Mac에 연결할 때 알림이 켜져 있으면 자동 시작을
+         *   켜고, 꺼져 있으면 끈다.
+         * 변경 이유 - 알림을 쓰지 않는 사람의 정보는 Google에 보내지 않는다.
+         * 영향 범위 - 알림을 허용하지 않은 폰. 허용한 폰은 토큰이 바뀌면 전처럼 onNewToken을 받는다.
+         */
+        setAutoInit(notificationsEnabled)
         if (!notificationsEnabled) {
             repository.command("push.unregister", JSONObject(), COMMAND_TIMEOUT_MS)
             return
@@ -100,6 +111,11 @@ object PushRegistration {
             JSONObject().put("handle", handle).put("key", key),
             COMMAND_TIMEOUT_MS,
         )
+    }
+
+    /** A build without google-services.json has no Firebase; the Mac still has to hear the rest. */
+    private fun setFirebaseAutoInit(enabled: Boolean) {
+        runCatching { FirebaseMessaging.getInstance().isAutoInitEnabled = enabled }
     }
 
     private suspend fun fcmToken(): String = suspendCancellableCoroutine { continuation ->

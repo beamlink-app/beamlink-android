@@ -60,6 +60,11 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice"
             android:stopWithTask="true" />
+        <!-- Firebase must not register this install with Google on its own at app start.
+             PushRegistration turns it on once notifications are allowed, and off again. -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
         <!-- Agent alerts while the app is closed (FCM data messages, sealed by the Mac). -->
         <service
             android:name=".push.BeamLinkMessagingService"

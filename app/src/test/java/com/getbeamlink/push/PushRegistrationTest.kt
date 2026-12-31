@@ -24,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 import java.util.Base64
 import java.util.Collections
 
@@ -121,6 +122,26 @@ class PushRegistrationTest {
             PushRegistration.registerNow(PushStore(context), repository, "AA:BB", false, { error("no token needed") }, { error("no relay") })
         }
         assertEquals(listOf("push.unregister"), commands.map { it.getString("type") })
+        repository.detach()
+    }
+
+    @Test
+    fun firebaseStartsOnItsOwnOnlyWhileNotificationsAreAllowed() {
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertTrue(
+            Regex("""android:name="firebase_messaging_auto_init_enabled"\s+android:value="false"""").containsMatchIn(manifest),
+        )
+
+        val repository = macRecording(Collections.synchronizedList(mutableListOf()))
+        val autoInit = mutableListOf<Boolean>()
+        for (allowed in listOf(true, false)) {
+            runOnMain {
+                PushRegistration.registerNow(
+                    PushStore(context), repository, "AA:BB", allowed, { "token-1" }, { "handle" }, { autoInit += it },
+                )
+            }
+        }
+        assertEquals(listOf(true, false), autoInit)
         repository.detach()
     }
 
