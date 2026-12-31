@@ -308,8 +308,9 @@ class MainActivity : AppCompatActivity() {
         // A recreated activity (or a relaunch from Recents) carries the old tap.
         // Without a tap, a fresh start reopens the session the user left (LastTerminalStore).
         if (savedInstanceState == null && !takeSessionOpenRequest(intent)) restoreLastTerminal()
-        // A recreated screen holds no connection (see connectionState in BeamLinkApp): dial again.
-        if (savedInstanceState != null) ConnectionGuard.startupReconnectDone.set(false)
+        // A new screen holds no connection (see connectionState in BeamLinkApp), also when the
+        // process outlived the previous one: dial again.
+        ConnectionGuard.startupReconnectDone.set(false)
         applySavedLanguage()
         enableEdgeToEdge()
         // 하드웨어 볼륨 키가 미디어 재생(AudioTrack) 볼륨을 조절하도록 설정한다.
@@ -602,6 +603,9 @@ data class DownloadProgress(
     }
 }
 
+/** 등록이 끝난(승인 토큰을 받은) Mac 이 하나라도 있는가. QR 만 찍고 끝내지 않은 기록은 세지 않는다. */
+internal fun hasPairedMac(devices: List<PairedDevice>): Boolean = devices.any { it.authToken != null }
+
 @Composable
 fun BeamLinkApp(
     debugAutoconnectEndpoint: DebugAutoconnectEndpoint? = null,
@@ -661,7 +665,6 @@ fun BeamLinkApp(
     var showQRScanner by rememberSaveable { mutableStateOf(false) }
     var pendingQRPayload by remember { mutableStateOf<QRPayload?>(null) }
     var showDeviceList by rememberSaveable { mutableStateOf(false) }
-    var currentRoute by rememberSaveable { mutableStateOf(AppRoute.MAIN.name) }
     var selectedConnectionHost by rememberSaveable { mutableStateOf<String?>(null) }
     var lastConnectedHost by rememberSaveable { mutableStateOf("") }
     var lastConnectedPort by rememberSaveable { mutableStateOf(0) }
@@ -685,6 +688,19 @@ fun BeamLinkApp(
     val deviceStorage = remember { DeviceStorage(context) }
     val settingsStorage = remember { AppSettingsStorage(context) }
     var devices by remember { mutableStateOf(deviceStorage.getDevices()) }
+    /*
+     * 앱의 첫 화면
+     *
+     * 변경 전 정책 - 항상 기기 화면(MAIN)에서 시작했다. 워크스페이스를 보다 나간 경우에만 자동 재연결이
+     *   워크스페이스로 넘겨 줬다.
+     * 변경 후 정책 - 등록이 끝난 Mac(승인 토큰 있음)이 있으면 워크스페이스에서 시작한다. 없으면 기기 화면이다.
+     * 변경 이유 - 가장 많이 쓰는 화면이 터미널 워크스페이스라, 앱을 열면 바로 보여야 한다.
+     * 영향 범위 - 저장 상태 없이 새로 열 때의 첫 화면. 디버그 자동 연결(화면 연결 시험용)은 기기 화면에서 시작한다.
+     */
+    val hasPairedMac = hasPairedMac(devices)
+    var currentRoute by rememberSaveable {
+        mutableStateOf(if (hasPairedMac && debugAutoconnectEndpoint == null) AppRoute.TERMINALS.name else AppRoute.MAIN.name)
+    }
     var appSettings by remember { mutableStateOf(settingsStorage.getSettings()) }
     val hevcSupported = remember(appSettings.performanceMode, appSettings.customResolution, appSettings.customFps) {
         MediaCodecCapabilities.isDecoderSupported(appSettings.decoderProfile(VideoCodec.HEVC))
@@ -774,6 +790,13 @@ fun BeamLinkApp(
      *   등록). 연결이 없으면 다음 연결 때 등록된다.
      * 변경 이유 - 설치 후 첫 세션에서 허용하고 앱을 나가면 알림이 오지 않던 구멍.
      * 영향 범위 - 권한 대화상자에서 허용한 순간 1회. 시스템 설정에서 나중에 켠 경우는 다음 연결 때.
+     *
+     * 묻는 시점
+     *
+     * 변경 전 정책 - 워크스페이스 화면으로 가는 순간 물었다.
+     * 변경 후 정책 - 워크스페이스에서 Mac 에 실제로 붙은 뒤에 묻는다.
+     * 변경 이유 - 워크스페이스가 첫 화면이 되어, 그대로 두면 앱을 켜자마자 묻고 로컬 네트워크 권한 요청과 겹친다.
+     * 영향 범위 - 아직 묻지 않은 설치에서 묻는 시점만. 한 번만 묻는 규칙은 그대로다.
      */
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -781,8 +804,11 @@ fun BeamLinkApp(
         if (granted) PushRegistration.registerAttached(context, TerminalHub.repository)
         else Toast.makeText(context, R.string.notification_permission_off, Toast.LENGTH_LONG).show()
     }
-    LaunchedEffect(currentRoute) {
+    // Derived: the hub state changes often, this only when the link comes or goes.
+    val workspaceAttached by remember { androidx.compose.runtime.derivedStateOf { terminalHubState.attached } }
+    LaunchedEffect(currentRoute, workspaceAttached) {
         if (currentRoute == AppRoute.TERMINALS.name &&
+            workspaceAttached &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED &&
@@ -809,18 +835,35 @@ fun BeamLinkApp(
         }
     }
 
-    BackHandler(enabled = currentRoute != AppRoute.MAIN.name) {
-        currentRoute = AppRoute.MAIN.name
-    }
-
-    BackHandler(enabled = currentRoute == AppRoute.MAIN.name && !showSplash && appSettings.onboardingComplete) {
+    /** 첫 화면에서 뒤로 가기: 한 번은 안내만 하고, 이어서 한 번 더 누르면 [leave]. */
+    fun leaveOnSecondBack(leave: () -> Unit) {
         val now = System.currentTimeMillis()
         if (now - lastBackPressedAt <= BACK_EXIT_INTERVAL_MS) {
-            (context as? Activity)?.finish()
+            leave()
         } else {
             lastBackPressedAt = now
             Toast.makeText(context, "Press back again to exit", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** 워크스페이스를 나가 기기 화면으로: 연결을 끊는다(이유는 아래 TERMINALS 의 onBack 주석). */
+    fun leaveWorkspace() {
+        terminalOnlySession = true
+        terminalDisconnectRequested = true
+        // Leaving drops a tap that has not opened yet.
+        SessionOpenRequests.clear()
+        // Left on purpose: forget the open session, the next start opens the workspace list.
+        com.getbeamlink.terminal.LastTerminalStore.clear(context)
+        currentRoute = AppRoute.MAIN.name
+    }
+
+    // Not during the splash: the workspace may be the first route, and back must not swap it for MAIN.
+    BackHandler(enabled = currentRoute != AppRoute.MAIN.name && !showSplash) {
+        currentRoute = AppRoute.MAIN.name
+    }
+
+    BackHandler(enabled = currentRoute == AppRoute.MAIN.name && !showSplash && appSettings.onboardingComplete) {
+        leaveOnSecondBack { (context as? Activity)?.finish() }
     }
 
     LaunchedEffect(Unit) {
@@ -973,9 +1016,15 @@ fun BeamLinkApp(
                          * 재연결할 자리는 남겨야 한다.
                          * 영향 범위 - TERMINALS route의 렌더링 전환 조건만. connection
                          * lifecycle, 화면 연결 세션, STOP_VIDEO 정책은 그대로.
+                         *
+                         * 변경 전 정책(2) - 연결 전(IDLE)이면 등록한 Mac 이 있어도 기기 화면을 보여줬다.
+                         * 변경 후 정책(2) - 등록이 끝난 Mac 이 있으면 연결 전에도 워크스페이스를 보여준다.
+                         * 변경 이유(2) - 첫 화면이 워크스페이스라, 자동 연결을 걸기 전 잠깐 기기 화면이 비치면 안 된다.
+                         * 영향 범위(2) - TERMINALS 에서 IDLE 일 때만. 등록한 Mac 이 없으면 그대로 기기 화면이다.
                          */
                         val showTerminalOverlay = terminalHubState.attached ||
-                            connectionState != ConnectionState.IDLE
+                            connectionState != ConnectionState.IDLE ||
+                            hasPairedMac
                         if (showTerminalOverlay) {
                             Box(Modifier.fillMaxSize()) {
                                 MainContentLayer(backgroundForTerminal = true)
@@ -1038,14 +1087,25 @@ fun BeamLinkApp(
                                    홈/toolbar disconnect 설정과 사용자 lock/sleep
                                    preference는 그대로다.
                                  */
-                                terminalOnlySession = true
-                                terminalDisconnectRequested = true
-                                // Leaving drops a tap that has not opened yet.
-                                SessionOpenRequests.clear()
-                                // Left on purpose: the next start opens home, not this workspace.
-                                com.getbeamlink.terminal.LastTerminalStore.clear(context)
-                                currentRoute = AppRoute.MAIN.name
+                                leaveWorkspace()
                                 },
+                                    /*
+                                     * 워크스페이스에서 시스템 뒤로 가기
+                                     *
+                                     * 변경 전 정책 - 화살표와 같이 연결을 끊고 기기 화면으로 갔다.
+                                     * 변경 후 정책 - 두 번 누르면 앱을 뒤로 내린다. 연결을 끊지 않고 화면도 그대로 남겨,
+                                     *   돌아오면 이어서 쓴다. 화면 연결 중에 들어온 워크스페이스는 예전처럼 나간다.
+                                     * 변경 이유 - 첫 화면에서 뒤로 가기는 앱을 나가는 동작이고, 연결은 끊기지 않아야 한다.
+                                     * 영향 범위 - 터미널 전용 연결의 목록에서 시스템 뒤로 가기만. 화살표는 그대로다.
+                                     */
+                                    onSystemBack = {
+                                        val fromScreenLink = connectionState != ConnectionState.IDLE && !terminalOnlySession
+                                        if (fromScreenLink) {
+                                            leaveWorkspace()
+                                        } else {
+                                            leaveOnSecondBack { (context as? Activity)?.moveTaskToBack(true) }
+                                        }
+                                    },
                                 )
                             }
                         } else {
@@ -2959,13 +3019,25 @@ fun MainContent(
     // 변경 전 정책(2026-12-07 수정) - LaunchedEffect(Unit) 이라 MainContent 가 화면 경로마다 새로 만들어질 때마다
     //   다시 돌았다. 다른 Mac 으로 가려고 터미널을 누르면 이 재연결이 가장 최근(이전) Mac 으로 다시 붙었다.
     // 변경 후 정책 - 프로세스당 한 번만 돈다(ConnectionGuard.startupReconnectDone).
-    LaunchedEffect(Unit) {
-        if (!ConnectionGuard.startupReconnectDone.compareAndSet(false, true)) return@LaunchedEffect
-        if (debugAutoconnectEndpoint != null) return@LaunchedEffect
-        if (sessionOpenRequest != null) return@LaunchedEffect
-        if (connectionState != ConnectionState.IDLE) return@LaunchedEffect
-        val last = deviceStorage.getMostRecentDevice() ?: return@LaunchedEffect
-        if (last.authToken == null) return@LaunchedEffect
+    /*
+     * 첫 화면이 워크스페이스일 때의 자동 재연결
+     *
+     * 변경 전 정책 - 프로세스당 한 번만 걸어, 앱을 닫았다가 프로세스가 남은 채 다시 열면 걸지 않았다. 가장 최근
+     *   기록에 토큰이 없으면(QR 만 찍고 등록을 끝내지 않음) 걸지 않았고, 워크스페이스를 보다 나간 경우에만 첫 실패
+     *   뒤 이어서 시도했다.
+     * 변경 후 정책 - 화면(Activity)이 새로 만들어질 때마다 한 번 건다. 등록이 끝난 Mac 중 가장 최근 것에 걸고,
+     *   워크스페이스에서 시작했으면 첫 연결이 실패해도 이어서 시도한다. 복원하거나 알림으로 열 Mac 이 지워졌을 때도
+     *   워크스페이스에 있고 연결 전이면 이 경로로 남은 Mac 에 붙는다.
+     * 변경 이유 - 첫 화면이 워크스페이스라, 걸지 않으면 빈 목록에 머문다.
+     * 영향 범위 - 앱을 열 때의 터미널 전용 자동 연결. 기기 화면에서 누르는 연결과 화면 연결은 그대로다.
+     */
+    fun reconnectLastMac() {
+        if (connectionState != ConnectionState.IDLE) return
+        val last = deviceStorage.getMostRecentPairedDevice() ?: return
+        // Starting in the workspace counts as being in it, so a failed first try keeps retrying.
+        if (backgroundForTerminal && !com.getbeamlink.terminal.LastTerminalStore.wasInWorkspace(context, last.fingerprint)) {
+            com.getbeamlink.terminal.LastTerminalStore.save(context, last.fingerprint, null)
+        }
         val host = last.tailscaleHost?.takeIf { it.isNotBlank() } ?: last.macAddress
         Log.d("BeamLinkClient", "Auto-reconnecting to last session $host:${last.port}")
         // The automatic retry and pull-to-refresh dial this address, also when this first try fails.
@@ -2978,6 +3050,12 @@ fun MainContent(
         if (com.getbeamlink.terminal.LastTerminalStore.wasInWorkspace(context, last.fingerprint)) {
             onOpenTerminalWorkspace()
         }
+    }
+    LaunchedEffect(Unit) {
+        if (!ConnectionGuard.startupReconnectDone.compareAndSet(false, true)) return@LaunchedEffect
+        if (debugAutoconnectEndpoint != null) return@LaunchedEffect
+        if (sessionOpenRequest != null) return@LaunchedEffect
+        reconnectLastMac()
     }
 
     BackHandler(enabled = !backgroundForTerminal && (showDeviceList || isConnected || connectionState == ConnectionState.CONNECTING)) {
@@ -3050,6 +3128,8 @@ fun MainContent(
             } else {
                 Toast.makeText(context, R.string.session_open_mac_unknown, Toast.LENGTH_LONG).show()
             }
+            // The start-up reconnect stood aside for this request: do not leave the workspace unconnected.
+            if (backgroundForTerminal) reconnectLastMac()
             return@LaunchedEffect
         }
         val dialing = connectionState == ConnectionState.CONNECTING ||
@@ -6338,7 +6418,7 @@ private object ConnectionGuard {
     /** dial 을 도는 범위. 화면 경로가 바뀌어 MainContent 가 다시 만들어져도 취소되지 않는다. */
     val dialScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
-    /** 앱 시작 자동 재연결은 프로세스당 한 번(MainContent 가 다시 만들어질 때 또 돌지 않게). */
+    /** 앱 시작 자동 재연결은 화면(Activity)당 한 번(MainContent 가 다시 만들어질 때 또 돌지 않게). onCreate 가 푼다. */
     val startupReconnectDone = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** 진행 중인 dial 이 끝나면 실행할 사용자 연결 요청 하나(최신 것만). */

@@ -29,6 +29,9 @@ class DeviceStorage(context: Context) {
 
     fun getMostRecentDevice(): PairedDevice? = getAllDevices().firstOrNull()
 
+    /** The Mac used last among those that approved this phone. A scanned QR whose pairing never finished has no token. */
+    fun getMostRecentPairedDevice(): PairedDevice? = getAllDevices().firstOrNull { it.authToken != null }
+
     fun saveDevice(device: PairedDevice) {
         val existingDevice = getDevices().firstOrNull { saved -> isSameMac(saved, device) }
         val nextDevice = if (existingDevice != null) {

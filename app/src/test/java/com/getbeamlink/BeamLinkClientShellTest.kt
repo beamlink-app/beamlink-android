@@ -56,7 +56,8 @@ class BeamLinkClientShellTest {
         // The client dies with the process: a saved CONNECTED would skip every automatic reconnect.
         assertTrue(source.contains("var client by remember { mutableStateOf<MsQuicClient?>(null) }"))
         assertTrue(source.contains("var connectionState by remember { mutableStateOf(ConnectionState.IDLE) }"))
-        assertTrue(source.contains("if (savedInstanceState != null) ConnectionGuard.startupReconnectDone.set(false)"))
+        // Every new screen dials again, recreated or opened while the process was still alive.
+        assertTrue(source.contains("\n        ConnectionGuard.startupReconnectDone.set(false)\n"))
     }
 
     @Test

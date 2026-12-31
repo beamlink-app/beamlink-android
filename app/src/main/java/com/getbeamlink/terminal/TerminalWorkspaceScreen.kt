@@ -226,7 +226,17 @@ fun TerminalWorkspaceScreen(
     devices: List<PairedDevice> = emptyList(),
     /** 지금 붙은 Mac(첫 인자)에 다른 기기들을 보낸다. */
     onSendMachines: (PairedDevice, List<PairedDevice>) -> Unit = { _, _ -> },
+    /** 목록 왼쪽 위 화살표. */
     onBack: () -> Unit,
+    /*
+     * 목록에서 시스템 뒤로 가기
+     *
+     * 변경 전 정책 - 시스템 뒤로 가기와 왼쪽 위 화살표가 같은 동작(연결을 끊고 기기 화면으로)이었다.
+     * 변경 후 정책 - 둘을 나눠 받는다. 따로 주지 않으면 예전처럼 화살표와 같다.
+     * 변경 이유 - 이 목록이 앱의 첫 화면이 되어, 뒤로 가기는 연결을 끊지 않고 앱을 나가는 동작이어야 한다.
+     * 영향 범위 - 목록이 보일 때의 시스템 뒤로 가기만. 세션 화면의 뒤로 가기는 그대로 목록으로 온다.
+     */
+    onSystemBack: () -> Unit = onBack,
 ) {
     val hubState by repository.state.collectAsState()
     /*
@@ -344,7 +354,7 @@ fun TerminalWorkspaceScreen(
     val hubListState = rememberLazyListState()
 
     BackHandler(enabled = selectedId != null) { selectedId = null }
-    BackHandler(enabled = selectedId == null) { onBack() }
+    BackHandler(enabled = selectedId == null) { onSystemBack() }
 
     val selected = selectedId?.let { id -> hubState.terminals.firstOrNull { it.id == id } }
     val sessionGroup = remember(selectedId, hubState.terminals, hubState.workspaceMeta) {
