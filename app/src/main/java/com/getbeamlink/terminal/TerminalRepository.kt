@@ -270,6 +270,11 @@ class TerminalRepository(
         if (hostFingerprint != null) onAttached?.invoke(hostFingerprint)
     }
 
+    /** The app's screen is hidden: drop every terminal's decoded pictures (main thread). */
+    fun releaseDecodedImages() {
+        engines.values.forEach { it.releaseDecodedImages() }
+    }
+
     /** Called with the Mac's fingerprint each time a transport attaches (push registration). */
     @Volatile
     var onAttached: ((hostFingerprint: String) -> Unit)? = null

@@ -24,24 +24,45 @@ import java.util.zip.Inflater;
  */
 public final class KittyGraphics {
 
-    /** 그림 하나(전송이 끝난 것). 화소는 처음 그릴 때 Bitmap 으로 바꾸고 원본은 버린다. */
+    /*
+     * 그림 하나(전송이 끝난 것)
+     *
+     * 변경 전 정책 - 처음 그릴 때 Bitmap 으로 바꾸고 받은 원본은 버렸다. 다시 만들 수 없으니 앱이 화면 뒤로 가도
+     *   모든 터미널의 Bitmap 을 계속 들고 있었다.
+     * 변경 후 정책 - 받은 원본(PNG, 또는 zlib 로 줄인 RGB·RGBA)을 남기고 푼 화소는 언제든 버린다. 버린 뒤 다시
+     *   그리면 원본에서 다시 푼다. 풀었을 때 MAX_DECODED_BYTES 를 넘는 PNG 는 그리지 않는다(Canvas 가 100MB 를
+     *   넘는 Bitmap 에서 예외를 던진다).
+     * 변경 이유 - 화면 뒤에 있을 때 쓰지 않는 Bitmap 메모리를 돌려주기 위해.
+     * 영향 범위 - 그림이 있는 터미널의 메모리. 그려지는 결과는 같다.
+     */
     public static final class Image {
         public final int id;
         /** PNG 는 디코드 전까지 0. */
         int width, height;
+        /** 받은 원본. */
+        private final byte[] source;
+        /** 원본이 RGB(3)·RGBA(4)면 화소당 바이트, PNG 면 0. */
+        private final int bytesPerPixel;
+        /** RGB·RGBA 원본이 zlib 로 줄여져 있다. */
+        private final boolean deflated;
+        /** 도착할 때 검사하며 푼 화소. 처음 그릴 때 쓰고 버린다. */
         private int[] argb;
-        private byte[] png;
         private Bitmap bitmap;
         private boolean failed;
+        /** 마지막으로 쓴 그리기 차례(KittyGraphics.mDrawPass). */
+        private int lastPass;
+        /** 원본 바이트. */
         final int bytes;
 
-        Image(int id, int width, int height, int[] argb, byte[] png) {
+        Image(int id, int width, int height, byte[] source, int bytesPerPixel, boolean deflated, int[] argb) {
             this.id = id;
             this.width = width;
             this.height = height;
+            this.source = source;
+            this.bytesPerPixel = bytesPerPixel;
+            this.deflated = deflated;
             this.argb = argb;
-            this.png = png;
-            this.bytes = argb != null ? argb.length * 4 : png.length;
+            this.bytes = source.length;
         }
 
         public int getWidth() { return width; }
@@ -52,29 +73,44 @@ public final class KittyGraphics {
         public Bitmap bitmap() {
             if (bitmap != null || failed) return bitmap;
             try {
-                if (argb != null) {
-                    bitmap = Bitmap.createBitmap(argb, width, height, Bitmap.Config.ARGB_8888);
+                if (bytesPerPixel == 0) {
+                    bitmap = decodePng();
                 } else {
-                    bitmap = BitmapFactory.decodeByteArray(png, 0, png.length);
-                    if (bitmap != null) {
-                        width = bitmap.getWidth();
-                        height = bitmap.getHeight();
-                    }
+                    if (argb == null) argb = toArgb(deflated ? inflate(source) : source, width, height, bytesPerPixel);
+                    bitmap = Bitmap.createBitmap(argb, width, height, Bitmap.Config.ARGB_8888);
                 }
             } catch (RuntimeException | OutOfMemoryError e) {
                 bitmap = null;
             }
             failed = bitmap == null;
             argb = null;
-            png = null;
             return bitmap;
         }
 
-        void recycle() {
+        private Bitmap decodePng() {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(source, 0, source.length, options);
+            if ((long) options.outWidth * options.outHeight * 4 > MAX_DECODED_BYTES) return null;
+            Bitmap decoded = BitmapFactory.decodeByteArray(source, 0, source.length);
+            if (decoded != null) {
+                width = decoded.getWidth();
+                height = decoded.getHeight();
+            }
+            return decoded;
+        }
+
+        /** 풀어 둔 화소가 차지하는 바이트. */
+        long decodedBytes() {
+            if (bitmap != null) return bitmap.getAllocationByteCount();
+            return argb != null ? argb.length * 4L : 0;
+        }
+
+        /** 풀어 둔 화소를 버린다. 다음 bitmap() 이 원본에서 다시 푼다. */
+        void releaseDecoded() {
             if (bitmap != null) bitmap.recycle();
             bitmap = null;
             argb = null;
-            png = null;
         }
     }
 
@@ -111,6 +147,8 @@ public final class KittyGraphics {
     static final int MAX_TRANSFER_BYTES = 24 * 1024 * 1024;
     /** 들고 있는 그림 원본의 합 상한. 넘으면 오래된 그림부터 버린다. */
     static final long MAX_STORED_BYTES = 96L * 1024 * 1024;
+    /** 풀어 둔 화소의 합 상한. 넘으면 마지막 그리기에 쓰지 않은 그림의 화소부터 버린다. 그림 하나의 상한이기도 하다. */
+    static final long MAX_DECODED_BYTES = 96L * 1024 * 1024;
 
     private final LinkedHashMap<Integer, Image> mImages = new LinkedHashMap<>();
     private final List<Placement> mPlacements = new ArrayList<>();
@@ -131,9 +169,45 @@ public final class KittyGraphics {
 
     public boolean isEmpty() { return mPlacements.isEmpty(); }
 
+    /** 그리기 차례. 이번 차례에 쓴 그림의 화소는 {@link #trimDecoded} 가 버리지 않는다. */
+    private int mDrawPass;
+
+    public void beginDraw() { mDrawPass++; }
+
+    /** 이번 차례에 그릴 Bitmap. 디코드에 실패하면 null. */
+    public Bitmap bitmapForDraw(Image image) {
+        image.lastPass = mDrawPass;
+        return image.bitmap();
+    }
+
+    public void endDraw() { trimDecoded(); }
+
+    /** 푼 화소가 상한을 넘으면 마지막 차례에 쓰지 않은 그림의 것부터 버린다. */
+    private void trimDecoded() {
+        long total = getDecodedBytes();
+        for (Image image : mImages.values()) {
+            if (total <= MAX_DECODED_BYTES) return;
+            if (image.bitmap != null && image.lastPass == mDrawPass) continue;
+            total -= image.decodedBytes();
+            image.releaseDecoded();
+        }
+    }
+
+    /** 풀어 둔 화소(Bitmap 등)가 차지하는 바이트. */
+    public long getDecodedBytes() {
+        long total = 0;
+        for (Image image : mImages.values()) total += image.decodedBytes();
+        return total;
+    }
+
+    /** 화면에 보이지 않게 됐을 때: 푼 화소를 모두 버린다. 그림과 배치는 남아 다음에 그릴 때 다시 푼다. */
+    public void releaseDecoded() {
+        for (Image image : mImages.values()) image.releaseDecoded();
+    }
+
     /** RIS 등: 그림·배치·받던 전송을 모두 버린다. */
     public void clear() {
-        for (Image image : mImages.values()) image.recycle();
+        for (Image image : mImages.values()) image.releaseDecoded();
         mImages.clear();
         mPlacements.clear();
         mStoredBytes = 0;
@@ -236,7 +310,9 @@ public final class KittyGraphics {
     private void finishTransmit(Map<Character, String> keys, byte[] data, int cursorRow, int cursorColumn) {
         int id = intKey(keys, 'i', 0);
         if (id <= 0) return;
-        if (charKey(keys, 'o', ' ') == 'z') {
+        final byte[] received = data;
+        final boolean deflated = charKey(keys, 'o', ' ') == 'z';
+        if (deflated) {
             data = inflate(data);
             if (data == null) return;
         }
@@ -244,20 +320,15 @@ public final class KittyGraphics {
         Image image;
         if (format == 100) {
             if (data.length == 0) return;
-            image = new Image(id, 0, 0, null, data);
+            image = new Image(id, 0, 0, data, 0, false, null);
         } else if (format == 24 || format == 32) {
             int width = intKey(keys, 's', 0), height = intKey(keys, 'v', 0);
             int bytesPerPixel = format == 24 ? 3 : 4;
             if (width <= 0 || height <= 0) return;
             long expected = (long) width * height * bytesPerPixel;
             if (expected > MAX_TRANSFER_BYTES || data.length < expected) return;
-            int[] argb = new int[width * height];
-            for (int i = 0, o = 0; i < argb.length; i++, o += bytesPerPixel) {
-                int r = data[o] & 0xFF, g = data[o + 1] & 0xFF, b = data[o + 2] & 0xFF;
-                int a = bytesPerPixel == 4 ? data[o + 3] & 0xFF : 0xFF;
-                argb[i] = (a << 24) | (r << 16) | (g << 8) | b;
-            }
-            image = new Image(id, width, height, argb, null);
+            image = new Image(id, width, height, received, bytesPerPixel, deflated,
+                toArgb(data, width, height, bytesPerPixel));
         } else {
             return;
         }
@@ -265,8 +336,19 @@ public final class KittyGraphics {
         mImages.put(id, image);
         mStoredBytes += image.bytes;
         evictIfNeeded();
+        trimDecoded();
         mGeneration++;
         if (charKey(keys, 'a', 't') == 'T') place(keys, cursorRow, cursorColumn);
+    }
+
+    private static int[] toArgb(byte[] data, int width, int height, int bytesPerPixel) {
+        int[] argb = new int[width * height];
+        for (int i = 0, o = 0; i < argb.length; i++, o += bytesPerPixel) {
+            int r = data[o] & 0xFF, g = data[o + 1] & 0xFF, b = data[o + 2] & 0xFF;
+            int a = bytesPerPixel == 4 ? data[o + 3] & 0xFF : 0xFF;
+            argb[i] = (a << 24) | (r << 16) | (g << 8) | b;
+        }
+        return argb;
     }
 
     private void place(Map<Character, String> keys, int cursorRow, int cursorColumn) {
@@ -318,7 +400,7 @@ public final class KittyGraphics {
         Image old = mImages.remove(id);
         if (old != null) {
             mStoredBytes -= old.bytes;
-            old.recycle();
+            old.releaseDecoded();
         }
         if (withPlacements) removePlacements(id);
     }
@@ -329,7 +411,7 @@ public final class KittyGraphics {
             Image oldest = it.next().getValue();
             it.remove();
             mStoredBytes -= oldest.bytes;
-            oldest.recycle();
+            oldest.releaseDecoded();
             removePlacements(oldest.id);
         }
     }

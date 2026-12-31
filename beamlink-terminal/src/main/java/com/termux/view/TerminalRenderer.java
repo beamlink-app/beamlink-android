@@ -201,10 +201,11 @@ public final class TerminalRenderer {
         if (graphics.isEmpty()) return;
         final float cellWidth = mFontWidth;
         final float cellHeight = mFontLineSpacing;
+        graphics.beginDraw();
         for (com.termux.terminal.KittyGraphics.Placement placement : graphics.getPlacements()) {
             com.termux.terminal.KittyGraphics.Image image = graphics.getImage(placement.imageId);
             if (image == null) continue;
-            android.graphics.Bitmap bitmap = image.bitmap();
+            android.graphics.Bitmap bitmap = graphics.bitmapForDraw(image);
             if (bitmap == null || bitmap.isRecycled()) continue;
             int sourceX = Math.min(placement.sourceX, bitmap.getWidth());
             int sourceY = Math.min(placement.sourceY, bitmap.getHeight());
@@ -238,6 +239,7 @@ public final class TerminalRenderer {
             mImageTarget.set(left, top, left + width, top + height);
             canvas.drawBitmap(bitmap, mImageSource, mImageTarget, mImagePaint);
         }
+        graphics.endDraw();
     }
 
     private void drawTextRun(Canvas canvas, char[] text, int[] palette, float y, int startColumn, int runWidthColumns,

@@ -2232,6 +2232,7 @@ private fun TerminalSessionScreen(
     DisposableEffect(terminal.id) {
         onDispose {
             engine.view = null
+            engine.releaseDecodedImages()
         }
     }
 

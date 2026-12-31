@@ -87,6 +87,60 @@ class KittyGraphicsRenderTest {
         assertEquals(3 * cellHeight, box[3] - box[1] + 1)
     }
 
+    private val place = "\u001b7\u001b[2;3H\u001b_Ga=p,i=1,x=0,y=0,w=120,h=60,c=12,r=3,j=12000,k=3000,z=0,C=1,q=2\u001b\\\u001b8"
+
+    private fun deflate(bytes: ByteArray): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.DeflaterOutputStream(out).use { it.write(bytes) }
+        return out.toByteArray()
+    }
+
+    /** 앱이 뒤로 갔다 오면 푼 화소를 버렸다가 원본에서 다시 푼다: 그려지는 그림은 같다. */
+    private fun assertRedrawsAfterRelease() {
+        val graphics = engine.session.emulator.kittyGraphics
+        val before = render()
+        assertTrue(greenBox(before).first[2] >= 0)
+        assertTrue(graphics.decodedBytes >= 120 * 60 * 4)
+        engine.releaseDecodedImages()
+        assertEquals(0, graphics.decodedBytes)
+        assertTrue("the picture comes back unchanged", before.sameAs(render()))
+    }
+
+    @Test
+    fun aRawPictureIsDrawnAgainAfterItsPixelsWereReleased() {
+        engine.session.append(transmit(120, 60) + place)
+        assertRedrawsAfterRelease()
+    }
+
+    @Test
+    fun aCompressedPictureIsDrawnAgainAfterItsPixelsWereReleased() {
+        val pixels = ByteArray(120 * 60 * 3) { if (it % 3 == 1) 200.toByte() else 0 }
+        val data = Base64.getEncoder().encodeToString(deflate(pixels))
+        engine.session.append("\u001b_Ga=t,f=24,o=z,t=d,i=1,s=120,v=60,q=2;$data\u001b\\$place")
+        assertRedrawsAfterRelease()
+    }
+
+    @Test
+    fun aPngPictureIsDrawnAgainAfterItsPixelsWereReleased() {
+        val source = Bitmap.createBitmap(120, 60, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(0, 200, 0)) }
+        val png = java.io.ByteArrayOutputStream().also { source.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        engine.session.append("\u001b_Ga=t,f=100,t=d,i=1,q=2;${Base64.getEncoder().encodeToString(png)}\u001b\\$place")
+        assertRedrawsAfterRelease()
+    }
+
+    @Test
+    fun decodedPicturesStayUnderTheLimitAndTheVisibleOneIsKept() {
+        val graphics = engine.session.emulator.kittyGraphics
+        engine.session.append(transmit(120, 60) + place)
+        render()
+        // 화면에 없는 24MB(2000×3000) 그림이 다섯 장 더 온다: 합치면 상한 96MB 를 넘는다.
+        val data = Base64.getEncoder().encodeToString(deflate(ByteArray(2000 * 3000 * 4)))
+        for (id in 2..6) engine.session.append("\u001b_Ga=t,f=32,o=z,t=d,i=$id,s=2000,v=3000,q=2;$data\u001b\\")
+        assertTrue(graphics.decodedBytes <= 96L * 1024 * 1024)
+        for (id in 1..6) assertTrue("picture $id is kept", graphics.getImage(id) != null)
+        assertTrue(greenBox(render()).first[2] >= 0)
+    }
+
     @Test
     fun withoutPlacementsNothingIsDrawn() {
         engine.session.append(transmit(8, 8))

@@ -285,6 +285,20 @@ class MainActivity : AppCompatActivity() {
         super.onConfigurationChanged(newConfig)
     }
 
+    /*
+     * 화면 뒤에서 그림 메모리 돌려주기
+     *
+     * 변경 전 정책 - 앱이 화면 뒤로 가도 터미널 그림의 Bitmap 을 계속 들고 있었다.
+     * 변경 후 정책 - 화면이 가려지면(TRIM_MEMORY_UI_HIDDEN 이상) 모든 터미널의 푼 그림을 버린다. 돌아와 다시
+     *   그릴 때 받아 둔 원본에서 다시 푼다.
+     * 변경 이유 - 보이지 않는 Bitmap 은 기기 전체의 메모리를 줄이고, 스토어의 백그라운드 메모리 기준에도 잡힌다.
+     * 영향 범위 - 그림이 있는 터미널을 열어 둔 채 앱을 떠났을 때. 글자 화면과 연결은 그대로다.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) TerminalHub.repository.releaseDecodedImages()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         phoneScreenPixels = measureScreenPixels(this)

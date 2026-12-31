@@ -99,6 +99,15 @@ class TerminalEngineHost(
     }
 
     /**
+     * Drops the decoded pixels of this terminal's pictures while nobody sees them (main
+     * thread). The pictures stay; the next draw decodes them again.
+     */
+    fun releaseDecodedImages() {
+        session.emulator?.kittyGraphics?.releaseDecoded()
+        view?.invalidate()
+    }
+
+    /**
      * A read-only emulator holding a scrollback snapshot (`terminal.history` /
      * `terminal.agent_read` text) for the local history viewer. Nothing it would
      * answer reaches the host; the cursor is hidden so the keyboard lift stays
