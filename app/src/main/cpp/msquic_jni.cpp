@@ -372,6 +372,11 @@ struct ClientState {
     /// Every stream handle this connection still has to StreamClose exactly once.
     /// Whoever removes a handle from here (under `mutex`) is the one that closes it.
     std::unordered_set<HQUIC> liveStreams;
+    /// Handles an API call is using right now, with the number of users (see HandlePin).
+    std::unordered_map<HQUIC, int> pinnedHandles;
+    /// Handles whose owner wanted to close them while pinned. The last pin closes them.
+    std::unordered_set<HQUIC> deferredStreamCloses;
+    std::unordered_set<HQUIC> deferredConnectionCloses;
 #endif
 
     std::vector<uint8_t> controlReceiveBuffer;
@@ -758,9 +763,65 @@ void CloseStreamOnce(ClientState* state, HQUIC stream) {
         if (state->liveStreams.erase(stream) == 0) {
             return;
         }
+        if (state->pinnedHandles.count(stream) > 0) {
+            state->deferredStreamCloses.insert(stream);
+            return;
+        }
     }
     state->api->StreamClose(stream);
 }
+
+/*
+ * 쓰는 중인 핸들 붙잡기
+ *
+ * 변경 전 정책 - 보내는 스레드는 뮤텍스 안에서 스트림(연결) 핸들을 읽고, 뮤텍스 밖에서 msquic 을 불렀다. 그 사이
+ *   상대가 끊으면 msquic 워커의 종료 콜백이 같은 핸들을 닫아, 해제된 스트림으로 StreamSend 할 수 있었다.
+ * 변경 후 정책 - 핸들을 읽는 자리에서 붙잡는다(PinLocked). 붙잡힌 핸들을 닫으려는 쪽은 닫기를 맡겨 두고 지나가고,
+ *   마지막으로 놓는 쪽이 닫는다. 어느 쪽도 상대를 기다리지 않아 교착이 없다.
+ * 변경 이유 - 네이티브 use-after-free 는 앱 전체를 종료시킨다.
+ * 영향 범위 - 제어·파일 전송과 스트림 열기가 연결 종료와 겹친 순간. 그 전송은 전처럼 실패로 끝난다.
+ *   CloseMsQuicHandles 는 Kotlin 의 handleLock 이 모든 전송이 끝난 뒤에만 부르므로 붙잡힌 핸들을 만나지 않는다.
+ */
+class HandlePin {
+public:
+    explicit HandlePin(ClientState* state) : state_(state) {}
+    HandlePin(const HandlePin&) = delete;
+    HandlePin& operator=(const HandlePin&) = delete;
+
+    /// Call with state->mutex held.
+    void PinLocked(HQUIC handle) {
+        ++state_->pinnedHandles[handle];
+        handles_.push_back(handle);
+    }
+
+    /// Runs without state->mutex held. Last pinned first, so a stream closes before its connection.
+    ~HandlePin() {
+        for (auto handle = handles_.rbegin(); handle != handles_.rend(); ++handle) {
+            bool closeStream = false;
+            bool closeConnection = false;
+            {
+                std::lock_guard<std::mutex> lock(state_->mutex);
+                const auto pin = state_->pinnedHandles.find(*handle);
+                if (--pin->second > 0) {
+                    continue;
+                }
+                state_->pinnedHandles.erase(pin);
+                closeStream = state_->deferredStreamCloses.erase(*handle) > 0;
+                closeConnection = state_->deferredConnectionCloses.erase(*handle) > 0;
+            }
+            if (closeStream) {
+                state_->api->StreamClose(*handle);
+            }
+            if (closeConnection) {
+                state_->api->ConnectionClose(*handle);
+            }
+        }
+    }
+
+private:
+    ClientState* state_;
+    std::vector<HQUIC> handles_;
+};
 
 bool RegisterControlStream(ClientState* state, HQUIC stream, bool preferForSend) {
     if (state == nullptr || state->api == nullptr || stream == nullptr) {
@@ -1248,6 +1309,11 @@ QUIC_STATUS QUIC_API StreamCallback(HQUIC stream, void* context, QUIC_STREAM_EVE
                 // 닫을 권리는 liveStreams 에서 지운 쪽에 있다(CloseStreamOnce 주석). 앱이 이미 가져간
                 // 스트림이면 여기서는 닫지 않는다.
                 closeStream = state->liveStreams.erase(stream) > 0;
+                if (closeStream && state->pinnedHandles.count(stream) > 0) {
+                    // 지금 이 스트림으로 보내는 스레드가 있다. 그쪽이 놓으면서 닫는다(HandlePin).
+                    state->deferredStreamCloses.insert(stream);
+                    closeStream = false;
+                }
             }
             /*
              * 스트림 이중 해제 크래시 ("resume 시 간혹 앱이 죽고 재시작")
@@ -1462,14 +1528,30 @@ QUIC_STATUS QUIC_API ConnectionCallback(HQUIC connection, void* context, QUIC_CO
             return QUIC_STATUS_SUCCESS;
         }
         case QUIC_CONNECTION_EVENT_SHUTDOWN_COMPLETE: {
-            const bool closeConnection = !state->closed.load();
+            /*
+             * 연결 닫기 소유권
+             *
+             * 변경 전 정책 - closed 표시가 없을 때만 여기서 닫고, 표시와 상관없이 connection 을 비웠다. 앱이 끊는 도중
+             *   (closed 를 세운 뒤 connection 을 가져가기 전) 상대도 끊으면 양쪽 모두 닫지 않아, 남은 연결을 기다리는
+             *   RegistrationClose 가 끝나지 않았다. 그 뒤 연결 정리 스레드가 계속 남았다.
+             * 변경 후 정책 - 뮤텍스 안에서 connection 을 비운 쪽이 닫는다. CloseMsQuicHandles 도 같은 규칙이다.
+             * 변경 이유 - msquic 계약: ConnectionClose 는 핸들마다 정확히 한 번.
+             * 영향 범위 - 앱과 상대가 거의 동시에 끊을 때. 나머지는 전과 같다.
+             */
+            bool closeConnection = false;
             ClientConnectionState previousState;
             ClientConnectionState nextState;
             {
                 std::lock_guard<std::mutex> lock(state->mutex);
                 previousState = state->state;
                 state->controlStream = nullptr;
+                closeConnection = state->connection != nullptr;
                 state->connection = nullptr;
+                if (closeConnection && state->pinnedHandles.count(connection) > 0) {
+                    // 지금 이 연결에 스트림을 여는 스레드가 있다. 그쪽이 놓으면서 닫는다(HandlePin).
+                    state->deferredConnectionCloses.insert(connection);
+                    closeConnection = false;
+                }
                 state->state = event->SHUTDOWN_COMPLETE.HandshakeCompleted
                     ? ClientConnectionState::Disconnected
                     : ClientConnectionState::Failed;
@@ -1898,6 +1980,7 @@ Java_com_getbeamlink_transport_MsQuicClient_nativeSendControl(
     const QUIC_API_TABLE* api = nullptr;
     HQUIC stream = nullptr;
     HQUIC connection = nullptr;
+    HandlePin pin(state);
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         api = state->api;
@@ -1906,6 +1989,7 @@ Java_com_getbeamlink_transport_MsQuicClient_nativeSendControl(
         if (api == nullptr || connection == nullptr || state->closed.load()) {
             return -3;
         }
+        pin.PinLocked(stream != nullptr ? stream : connection);
     }
     if (stream == nullptr) {
         if (!OpenControlStream(state, connection)) {
@@ -1916,6 +2000,7 @@ Java_com_getbeamlink_transport_MsQuicClient_nativeSendControl(
         if (stream == nullptr) {
             return -3;
         }
+        pin.PinLocked(stream);
     }
 
     auto sendContext = std::make_unique<SendContext>(std::move(bytes));
@@ -1954,6 +2039,7 @@ Java_com_getbeamlink_transport_MsQuicClient_nativeOpenFileStream(
     auto* state = reinterpret_cast<ClientState*>(handle);
 #if BEAMLINK_HAS_MSQUIC_HEADERS
     HQUIC connection = nullptr;
+    HandlePin pin(state);
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         connection = state->connection;
@@ -1963,6 +2049,7 @@ Java_com_getbeamlink_transport_MsQuicClient_nativeOpenFileStream(
         if (state->fileStream != nullptr) {
             return -5; // a file stream is already open
         }
+        pin.PinLocked(connection);
     }
 
     HQUIC stream = nullptr;
@@ -2012,6 +2099,7 @@ Java_com_getbeamlink_transport_MsQuicClient_nativeSendChannelTag(
 #if BEAMLINK_HAS_MSQUIC_HEADERS
     const QUIC_API_TABLE* api = nullptr;
     HQUIC stream = nullptr;
+    HandlePin pin(state);
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         api = state->api;
@@ -2019,6 +2107,7 @@ Java_com_getbeamlink_transport_MsQuicClient_nativeSendChannelTag(
         if (api == nullptr || stream == nullptr || state->closed.load()) {
             return -3;
         }
+        pin.PinLocked(stream);
     }
     auto sendContext = std::make_unique<SendContext>(std::vector<uint8_t>{static_cast<uint8_t>(tag)});
     const QUIC_STATUS status = api->StreamSend(stream, &sendContext->buffer, 1, QUIC_SEND_FLAG_NONE, sendContext.get());
@@ -2056,6 +2145,7 @@ Java_com_getbeamlink_transport_MsQuicClient_nativeSendFileChunk(
 #if BEAMLINK_HAS_MSQUIC_HEADERS
     const QUIC_API_TABLE* api = nullptr;
     HQUIC stream = nullptr;
+    HandlePin pin(state);
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         api = state->api;
@@ -2063,6 +2153,7 @@ Java_com_getbeamlink_transport_MsQuicClient_nativeSendFileChunk(
         if (api == nullptr || stream == nullptr || state->closed.load()) {
             return -3;
         }
+        pin.PinLocked(stream);
     }
     // No pacing here: chunks go to msquic as fast as they can be read, and its
     // own congestion control decides what actually leaves the device. The idle
