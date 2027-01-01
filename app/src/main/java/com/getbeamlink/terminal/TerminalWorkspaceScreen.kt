@@ -226,6 +226,8 @@ fun TerminalWorkspaceScreen(
     onOpenDevices: () -> Unit = {},
     /** 목록 상단 막대의 설정 단추. */
     onOpenSettings: () -> Unit = {},
+    /** 목록 상단 막대 바로 밑에 붙는 얇은 연결 줄. 목록을 내려도 그 자리에 있다. */
+    connectionStrip: @Composable () -> Unit = {},
     /** 목록이 보일 때의 시스템 뒤로 가기. 세션 화면의 뒤로 가기는 목록으로 온다. */
     onBack: () -> Unit,
 ) {
@@ -387,6 +389,7 @@ fun TerminalWorkspaceScreen(
                         onOpenDevices()
                     },
                     onOpenSettings = onOpenSettings,
+                    connectionStrip = connectionStrip,
                 )
             }
         }
@@ -463,6 +466,7 @@ private fun TerminalHubScreen(
     onOpened: (String) -> Unit,
     onOpenDevices: () -> Unit,
     onOpenSettings: () -> Unit,
+    connectionStrip: @Composable () -> Unit,
 ) {
     var showCreate by remember { mutableStateOf(false) }
     var rowActionsFor by remember { mutableStateOf<TerminalInfo?>(null) }
@@ -610,6 +614,7 @@ private fun TerminalHubScreen(
              * 변경 이유 - 워크스페이스가 앱의 첫 화면이라 돌아갈 곳이 없고, 기기와 설정을 여기서 바로 열어야 한다.
              * 영향 범위 - 목록 화면의 상단 막대만. 세션 화면의 막대와 + 의 동작은 그대로다.
              */
+            Column {
             TopAppBar(
                 title = { BeamLinkAppBarTitle() },
                 actions = {
@@ -681,6 +686,8 @@ private fun TerminalHubScreen(
                     }
                 },
             )
+            connectionStrip()
+            }
         },
     ) { padding ->
         // 허브 영역 gutter: 좌우 4dp·상하 4dp(피드백, 2026-10-31).

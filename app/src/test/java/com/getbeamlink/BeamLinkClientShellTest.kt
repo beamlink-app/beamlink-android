@@ -954,8 +954,14 @@ class BeamLinkClientShellTest {
         assertFalse(
             "The QR confirmation no longer stores a tokenless record before the Mac approves",
             source.substringAfter("pendingQRPayload?.let { payload ->").substringBefore("onDismiss")
-                .also { assertTrue("QR confirmation call site found", it.contains("connectToEndpoint(")) }
+                .also { assertTrue("QR confirmation call site found", it.contains("connectScreen(")) }
                 .contains("deviceStorage.saveDevice("),
+        )
+        assertFalse(
+            "Neither does the step between the confirmation and the connect",
+            source.substringAfter("fun connectScreen(").substringBefore("fun wakeMac(")
+                .also { assertTrue("connectScreen dials", it.contains("connectToEndpoint(")) }
+                .contains("saveDevice("),
         )
     }
 

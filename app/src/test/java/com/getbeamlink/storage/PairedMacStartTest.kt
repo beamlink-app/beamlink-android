@@ -33,6 +33,27 @@ class PairedMacStartTest {
     }
 
     @Test
+    fun aReconnectKeepsTheNameTheMacWasPairedWith() {
+        val storage = DeviceStorage(RuntimeEnvironment.getApplication())
+        storage.saveDevice(mac("AA:BB", 10L, "token").copy(deviceName = "Studio"))
+        // A connection record knows only the address and puts it where the name goes.
+        fun reconnect(address: String) =
+            storage.saveDevice(mac("AA:BB", 20L, null).copy(deviceName = address, macAddress = address))
+        reconnect("10.0.0.7")
+        assertEquals("Studio", storage.getDevices().single().deviceName)
+        assertEquals("10.0.0.7", storage.getDevices().single().macAddress)
+
+        storage.saveDevice(mac("AA:BB", 30L, "token").copy(deviceName = "Studio 2"))
+        assertEquals("pairing again brings the Mac's own name", "Studio 2", storage.getDevices().single().deviceName)
+
+        // A name that was only ever an address follows the address.
+        storage.removeDevice(storage.getDevices().single())
+        reconnect("10.0.0.7")
+        reconnect("10.0.0.8")
+        assertEquals("10.0.0.8", storage.getDevices().single().deviceName)
+    }
+
+    @Test
     fun anUnfinishedScanDoesNotHideTheMacInUse() {
         val storage = DeviceStorage(RuntimeEnvironment.getApplication())
         assertNull(storage.getMostRecentPairedDevice())

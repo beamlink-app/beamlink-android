@@ -209,9 +209,12 @@ import com.getbeamlink.terminal.SessionOpenRequests
 import com.getbeamlink.terminal.TerminalHub
 import com.getbeamlink.terminal.TerminalRepository
 import com.getbeamlink.terminal.TerminalWorkspaceScreen
+import com.getbeamlink.ui.ConnectionStrip
 import com.getbeamlink.ui.CustomToolbarKey
 import com.getbeamlink.ui.DeviceListScreen
 import com.getbeamlink.ui.ManualEntryCard
+import com.getbeamlink.ui.WorkspaceRequest
+import com.getbeamlink.ui.currentMacFingerprint
 import com.getbeamlink.storage.AppSettings
 import com.getbeamlink.storage.AppSettingsStorage
 import com.getbeamlink.storage.CUSTOM_FPS_DEFAULT
@@ -665,6 +668,10 @@ fun BeamLinkApp(
     var showDeviceList by rememberSaveable { mutableStateOf(false) }
     /** 워크스페이스 상단 막대의 기기 단추로 여는 기기 변경 시트. */
     var showDeviceSwitcher by remember { mutableStateOf(false) }
+    /** 얇은 연결 줄에서 누른 것. 연결을 맡은 MainContent 가 처리하고 비운다. */
+    var workspaceRequest by remember { mutableStateOf<WorkspaceRequest?>(null) }
+    /** 화면 연결 중에 워크스페이스를 열어 Mac 화면을 덮어 둔 상태. 뒤로 가면 Mac 화면으로 돌아간다. */
+    var terminalOverScreen by remember { mutableStateOf(false) }
     var selectedConnectionHost by rememberSaveable { mutableStateOf<String?>(null) }
     var lastConnectedHost by rememberSaveable { mutableStateOf("") }
     var lastConnectedPort by rememberSaveable { mutableStateOf(0) }
@@ -857,7 +864,7 @@ fun BeamLinkApp(
         showDeviceList = false
         showDeviceSwitcher = false
         showQRScanner = false
-        if (currentRoute != AppRoute.TERMINALS.name) currentRoute = AppRoute.MAIN.name
+        currentRoute = if (hasPairedMac) AppRoute.TERMINALS.name else AppRoute.MAIN.name
     }
 
     LaunchedEffect(debugAutoconnectEndpoint) {
@@ -893,21 +900,27 @@ fun BeamLinkApp(
     // Not during the splash: the workspace may be the first route, and back must not swap it for MAIN.
     BackHandler(enabled = currentRoute != AppRoute.MAIN.name && !showSplash) { goBack() }
 
-    /*
-     * 기기 화면에서 뒤로 가기
-     *
-     * 변경 전 정책 - 두 번 누르면 앱을 닫았다.
-     * 변경 후 정책 - 등록이 끝난 Mac 이 있으면 워크스페이스로 가고 마지막 Mac 에 다시 붙는다. 없으면 예전과 같다.
-     * 변경 이유 - 등록한 Mac 이 있으면 첫 화면은 워크스페이스이고, 기기 화면은 화면 연결을 거쳐 잠깐 오는 곳이다.
-     * 영향 범위 - 연결이 없는 기기 화면의 시스템 뒤로 가기. 연결 중·연결됨의 뒤로 가기(연결 끊기)는 그대로다.
-     */
     BackHandler(enabled = currentRoute == AppRoute.MAIN.name && !showSplash && appSettings.onboardingComplete) {
-        if (hasPairedMac) {
+        leaveOnSecondBack { (context as? Activity)?.finish() }
+    }
+
+    /*
+     * 기기 화면은 등록한 Mac 이 없을 때만
+     *
+     * 변경 전 정책 - 화면 연결은 기기 화면이 맡아, 끝나면 등록한 Mac 이 있어도 기기 화면에 남았다.
+     * 변경 후 정책 - 등록이 끝난 Mac 이 있고 기기 화면에서 시작한 화면 연결(첫 등록 직후)이 끝났으면 워크스페이스로
+     *   옮긴다. 연결이 없으면 마지막 Mac 에 터미널로 다시 붙는다.
+     * 변경 이유 - 등록한 Mac 이 있으면 돌아올 곳은 워크스페이스다.
+     * 영향 범위 - 등록이 끝난 뒤의 기기 화면. 등록한 Mac 이 없을 때와 디버그 자동 연결은 그대로다.
+     */
+    LaunchedEffect(currentRoute, hasPairedMac, connectionState, terminalOnlySession) {
+        val screenLink = !terminalOnlySession &&
+            (connectionState == ConnectionState.CONNECTED || connectionState == ConnectionState.CONNECTING)
+        if (currentRoute != AppRoute.MAIN.name || !hasPairedMac || screenLink || debugAutoconnectEndpoint != null) return@LaunchedEffect
+        if (connectionState == ConnectionState.IDLE && lastConnectedHost.isNotEmpty() && sessionOpenRequest == null) {
             terminalReconnectRequested = true
-            currentRoute = AppRoute.TERMINALS.name
-        } else {
-            leaveOnSecondBack { (context as? Activity)?.finish() }
         }
+        currentRoute = AppRoute.TERMINALS.name
     }
 
     LaunchedEffect(Unit) {
@@ -956,10 +969,17 @@ fun BeamLinkApp(
             },
             onOpenSettings = { openSettings() },
             onOpenDiagnostics = { openDiagnostics() },
-            onOpenTerminalWorkspace = { currentRoute = AppRoute.TERMINALS.name },
+            onOpenTerminalWorkspace = {
+                // From a live screen connection the workspace covers it instead of ending it.
+                terminalOverScreen = connectionState == ConnectionState.CONNECTED && !terminalOnlySession
+                currentRoute = AppRoute.TERMINALS.name
+            },
+            terminalOverScreen = terminalOverScreen,
+            onTerminalOverScreenChange = { terminalOverScreen = it },
             showDeviceSwitcher = showDeviceSwitcher,
             onShowDeviceSwitcherChange = { showDeviceSwitcher = it },
-            onOpenScreenHome = { currentRoute = AppRoute.MAIN.name },
+            workspaceRequest = workspaceRequest,
+            onWorkspaceRequestHandled = { workspaceRequest = null },
             onLeaveWorkspace = { leaveWorkspace() },
             sessionOpenRequest = sessionOpenRequest,
             terminalDisconnectRequested = terminalDisconnectRequested,
@@ -1076,20 +1096,6 @@ fun BeamLinkApp(
                             hasPairedMac
                         if (showTerminalOverlay) {
                             Box(Modifier.fillMaxSize()) {
-                                // Terminal-only use: the control link stays alive but the
-                                // expensive H.264 pipeline is stopped (the host honors
-                                // STOP_VIDEO; nothing renders here anyway). Leaving the
-                                // workspace resumes the stream with the normal config flow.
-                                LaunchedEffect(Unit) {
-                                    runCatching {
-                                        client?.sendControlMessage(
-                                            ControlMessage(
-                                                type = ControlMessageType.STOP_VIDEO,
-                                                sessionId = inputSessionId,
-                                            )
-                                        )
-                                    }
-                                }
                                 TerminalWorkspaceScreen(
                                     repository = terminalRepository,
                                     downloadCoordinator = fileDownloadCoordinator,
@@ -1104,44 +1110,47 @@ fun BeamLinkApp(
                                     },
                                     onOpenDevices = { showDeviceSwitcher = true },
                                     onOpenSettings = { openSettings() },
+                                    connectionStrip = {
+                                        val fingerprint = currentMacFingerprint(
+                                            devices = devices,
+                                            connected = connectionState == ConnectionState.CONNECTED,
+                                            attachedFingerprint = terminalHubState.hostFingerprint,
+                                            lastConnectedFingerprint = lastConnectedFingerprint,
+                                        )
+                                        val mac = devices.firstOrNull { it.fingerprint.equals(fingerprint, ignoreCase = true) }
+                                        val host = client?.endpoint?.host
+                                            ?: lastConnectedHost.takeIf { it.isNotEmpty() }
+                                            ?: mac?.tailscaleHost?.takeIf { it.isNotBlank() }
+                                            ?: mac?.macAddress
+                                        if (host != null) {
+                                            ConnectionStrip(
+                                                // A Mac being added by hand has no record yet.
+                                                name = mac?.let { it.alias ?: it.deviceName } ?: host,
+                                                address = "$host:${client?.endpoint?.port ?: mac?.port ?: lastConnectedPort}",
+                                                state = connectionState,
+                                                detail = when {
+                                                    connectionState == ConnectionState.ERROR -> connectionError
+                                                    connectionState == ConnectionState.CONNECTING && awaitingPairingApproval ->
+                                                        stringResource(R.string.pairing_awaiting_approval_hint)
+                                                    else -> null
+                                                },
+                                                canWake = !mac?.wakeMacs.isNullOrEmpty(),
+                                                onRequest = { workspaceRequest = it },
+                                            )
+                                        }
+                                    },
+                                    /*
+                                     * 워크스페이스에서 시스템 뒤로 가기
+                                     *
+                                     * 변경 전 정책 - 연결을 끊고 기기 화면으로 갔다.
+                                     * 변경 후 정책 - 두 번 누르면 앱을 뒤로 내린다. 연결을 끊지 않고 화면도 그대로 남겨,
+                                     *   돌아오면 이어서 쓴다. 화면 연결 중에 들어온 워크스페이스에서는 Mac 화면으로 돌아간다.
+                                     * 변경 이유 - 첫 화면에서 뒤로 가기는 앱을 나가는 동작이고, 연결은 끊기지 않아야 한다.
+                                     * 영향 범위 - 목록이 보일 때의 시스템 뒤로 가기.
+                                     */
                                     onBack = {
-                                /*
-                                 변경 전 정책
-                                 - onBack에서 `terminalOnlySession = false`로 바꿔,
-                                   MainContent의 `connected && !terminalOnlySession`
-                                   게이트가 disconnect window 동안 화면연결(세션)로
-                                   라우팅해 백버튼이 "화면연결"로 빠지는 문제가 있었다
-                                   (WON-219). 터미널에서 뒤로 나오면 route만 MAIN으로
-                                   바꾸고 기존 연결을 살렸다(화면 연결은 video 재개).
-
-                                 변경 후 정책
-                                 - onBack은 `terminalOnlySession = true`를 유지하면서
-                                   disconnect 요청만 보낸다(명시적 disconnect). disconnect
-                                   window 동안에도 홈(기기 목록)을 보여주고, 화면연결
-                                   (세션)로 절대 라우팅하지 않는다.
-
-                                 변경 이유
-                                 - 제품 결정: 백 = 명시적 disconnect + 홈. 터미널-only
-                                   연결은 화면 세션과 무관하므로 게이트가 화면연결로
-                                   빠지면 안 된다.
-
-                                 영향 범위
-                                 - Terminal Workspace back 동작만. 일반 화면 연결의
-                                   홈/toolbar disconnect 설정과 사용자 lock/sleep
-                                   preference는 그대로다.
-                                 */
-                                        /*
-                                         * 워크스페이스에서 시스템 뒤로 가기
-                                         *
-                                         * 변경 전 정책 - 위와 같이 연결을 끊고 기기 화면으로 갔다.
-                                         * 변경 후 정책 - 두 번 누르면 앱을 뒤로 내린다. 연결을 끊지 않고 화면도 그대로 남겨,
-                                         *   돌아오면 이어서 쓴다. 화면 연결 중에 들어온 워크스페이스만 위 정책대로 나간다.
-                                         * 변경 이유 - 첫 화면에서 뒤로 가기는 앱을 나가는 동작이고, 연결은 끊기지 않아야 한다.
-                                         * 영향 범위 - 터미널 전용 연결의 목록에서 시스템 뒤로 가기만.
-                                         */
-                                        val fromScreenLink = connectionState != ConnectionState.IDLE && !terminalOnlySession
-                                        if (fromScreenLink) {
-                                            leaveWorkspace()
+                                        if (terminalOverScreen && connectionState == ConnectionState.CONNECTED && !terminalOnlySession) {
+                                            terminalOverScreen = false
                                         } else {
                                             leaveOnSecondBack { (context as? Activity)?.moveTaskToBack(true) }
                                         }
@@ -1152,9 +1161,10 @@ fun BeamLinkApp(
                                  *
                                  * 변경 전 정책 - 연결을 맡은 MainContent 를 워크스페이스 밑에 깔았다. 거기 딸린 기기 관리·QR
                                  *   스캔은 워크스페이스에 가려, 연결을 끊고 기기 화면으로 나가야 열 수 있었다.
-                                 * 변경 후 정책 - 위에 얹는다. 이때 MainContent 는 기기 화면과 화면 연결을 그리지 않고, 기기
-                                 *   변경 시트·기기 관리·QR 스캔만 필요할 때 그린다.
-                                 * 변경 이유 - 연결을 유지한 채 워크스페이스에서 기기를 바꾸고 추가하고 관리해야 한다.
+                                 * 변경 후 정책 - 위에 얹는다. 이때 MainContent 는 기기 화면을 그리지 않고, 기기 변경 시트·기기
+                                 *   관리·QR 스캔·Mac 화면만 필요할 때 그린다. 화면 연결을 끝내면 밑의 워크스페이스가 드러난다.
+                                 * 변경 이유 - 연결을 유지한 채 워크스페이스에서 기기를 바꾸고 관리하고, 기기 화면을 거치지 않고
+                                 *   Mac 화면을 열고 닫아야 한다.
                                  * 영향 범위 - TERMINALS 화면의 겹치는 순서. 연결 수명과 자동 재연결은 그대로 MainContent 가 맡는다.
                                  */
                                 MainContentLayer(backgroundForTerminal = true)
@@ -1202,8 +1212,11 @@ fun MainContent(
     onOpenTerminalWorkspace: () -> Unit = {},
     showDeviceSwitcher: Boolean = false,
     onShowDeviceSwitcherChange: (Boolean) -> Unit = {},
-    /** 화면 연결과 그 진행·오류는 기기 화면(MAIN)이 보여 준다. 워크스페이스에서 화면 연결을 걸면 그리로 간다. */
-    onOpenScreenHome: () -> Unit = {},
+    workspaceRequest: WorkspaceRequest? = null,
+    onWorkspaceRequestHandled: () -> Unit = {},
+    /** 화면 연결은 살아 있고 워크스페이스가 Mac 화면을 덮고 있다. */
+    terminalOverScreen: Boolean = false,
+    onTerminalOverScreenChange: (Boolean) -> Unit = {},
     /** 연결을 끊고 기기 화면으로. 마지막 Mac 을 지웠을 때 쓴다. */
     onLeaveWorkspace: () -> Unit = {},
     /** A notification tap to connect for; TerminalWorkspaceScreen opens the session. */
@@ -1249,6 +1262,8 @@ fun MainContent(
     // terminal-only link (the "back from terminal dumped me into a screen
     // session" bug). The observer must read the CURRENT mode value.
     val latestTerminalOnly = androidx.compose.runtime.rememberUpdatedState(terminalOnlySession)
+    val screenHidden = backgroundForTerminal && terminalOverScreen
+    val latestScreenHidden by rememberUpdatedState(screenHidden)
     // 홈 기기 카드를 눌러 기기 관리를 열었을 때 그 기기로 스크롤한다(스크롤하면 비운다).
     var focusedDeviceFingerprint by rememberSaveable { mutableStateOf<String?>(null) }
     val isConnected = connectionState == ConnectionState.CONNECTED
@@ -1772,6 +1787,48 @@ fun MainContent(
     // of locking outright: keep the host screen on, or lock and blank it. The
     // chosen value overrides the setting for this disconnect only.
     var pendingDisconnectClient by remember { mutableStateOf<MsQuicClient?>(null) }
+
+    /*
+     * 화면 연결 끝내기
+     *
+     * 변경 전 정책 - 연결을 끊고 기기 화면에 남았다. 워크스페이스를 쓰려면 다시 연결해야 했다.
+     * 변경 후 정책 - 등록이 끝난 Mac 이 있으면 화면 연결을 끊은 뒤 같은 Mac 에 터미널로 다시 붙는다. 잠금·화면 끄기
+     *   선택이 먼저 전해지도록 앞 연결이 다 끊긴 다음에 건다. 그사이 다른 연결이 시작됐으면 걸지 않는다. 첫
+     *   시도가 실패하면 자동 재연결이 이어받는다.
+     * 변경 이유 - 화면 연결은 워크스페이스에서 잠깐 다녀오는 일이라, 끝나면 터미널이 이어져야 한다.
+     * 영향 범위 - 사용자가 끝낸 화면 연결과 Mac 앞에서 누가 조작해 끝난 화면 연결. 등록한 Mac 이 없으면 예전과 같다.
+     */
+    fun endScreenLink(target: MsQuicClient?, lockScreen: Boolean? = null, sleepDisplay: Boolean? = null) {
+        val endpoint = target?.endpoint
+        if (endpoint == null || debugAutoconnectEndpoint != null || deviceStorage.getMostRecentPairedDevice() == null) {
+            disconnectClient(target, lockScreen = lockScreen, sleepDisplay = sleepDisplay)
+            return
+        }
+        // The mode flips first: it is what takes the Mac screen down.
+        onTerminalOnlySessionChange(true)
+        ConnectionGuard.dialScope.launch {
+            disconnectClientAsync(target, targetState = ConnectionState.CONNECTING, lockScreen = lockScreen, sleepDisplay = sleepDisplay)
+            withContext(Dispatchers.Main) {
+                val replaced = ConnectionGuard.connecting.get() || ConnectionGuard.currentClient != null ||
+                    ConnectionGuard.pendingUserConnect.get() != null
+                if (replaced) return@withContext
+                ConnectionGuard.userConnect.get()?.invoke(
+                    ConnectionGuard.PendingConnect(
+                        endpoint.host,
+                        endpoint.port,
+                        endpoint.certificateFingerprint,
+                        pairingPayload = null,
+                        terminalOnly = true,
+                    ) { connected ->
+                        if (!connected && ConnectionGuard.pendingUserConnect.get() == null) {
+                            Handler(Looper.getMainLooper()).post { autoReconnectRef.get()?.invoke(true) }
+                        }
+                    },
+                )
+            }
+        }
+    }
+
     fun requestDisconnect(target: MsQuicClient?) {
         // 터미널 전용 세션은 화면이 없으므로 잠금/절전을 묻지 않고 조용히 끊는다.
         // (터미널 종료 후 앱을 끌 때 화면연결용 잠금 팝업이 뜨던 문제)
@@ -1781,8 +1838,22 @@ fun MainContent(
             }
             return
         }
+        if (target == null && backgroundForTerminal && lastConnectedHost.isNotEmpty()) {
+            // Leaving the Mac screen while it is being reconnected: go on as a terminal link.
+            ConnectionGuard.userConnect.get()?.invoke(
+                ConnectionGuard.PendingConnect(
+                    lastConnectedHost,
+                    lastConnectedPort,
+                    lastConnectedFingerprint,
+                    pairingPayload = null,
+                    terminalOnly = true,
+                    onResult = null,
+                ),
+            )
+            return
+        }
         if (appSettings.lockHostOnDisconnect) {
-            disconnectClient(target)
+            endScreenLink(target)
         } else {
             pendingDisconnectClient = target
         }
@@ -1818,8 +1889,39 @@ fun MainContent(
                 activeClient,
                 latestAppSettings,
                 latestInputSessionId,
-                startVideo = !terminalOnlySession,
+                startVideo = !terminalOnlySession && !latestScreenHidden,
             )
+        }
+    }
+
+    /*
+     * 워크스페이스가 Mac 화면을 덮은 동안의 영상
+     *
+     * 변경 전 정책 - 워크스페이스로 화면을 옮길 때 영상을 멈추고, 돌아오면 화면이 새로 만들어지며 다시 켜졌다.
+     * 변경 후 정책 - 같은 화면 안에서 덮으면 멈추고, 걷으면 받던 상태를 비우고 다시 켠다.
+     * 변경 이유 - Mac 화면이 워크스페이스 위에 떠서, 화면이 새로 만들어지지 않는다.
+     * 영향 범위 - 화면 연결 중에 워크스페이스를 열고 닫을 때. 터미널 전용 연결은 영상을 켜지 않으므로 해당 없다.
+     */
+    var videoPausedByWorkspace by remember { mutableStateOf(false) }
+    LaunchedEffect(screenHidden, client, connectionState) {
+        val activeClient = client ?: return@LaunchedEffect
+        if (connectionState != ConnectionState.CONNECTED || terminalOnlySession) return@LaunchedEffect
+        if (screenHidden) {
+            videoPausedByWorkspace = true
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    activeClient.sendControlMessage(
+                        ControlMessage(type = ControlMessageType.STOP_VIDEO, sessionId = latestInputSessionId)
+                    )
+                }.onFailure { error -> Log.d("BeamLinkClient", "STOP_VIDEO under the workspace failed", error) }
+            }
+        } else if (videoPausedByWorkspace) {
+            videoPausedByWorkspace = false
+            activeClient.resetVideoStreamState()
+            videoStreamResetNonce += 1
+            withContext(Dispatchers.IO) {
+                sendVideoConfiguration(activeClient, latestAppSettings, latestInputSessionId)
+            }
         }
     }
 
@@ -1883,7 +1985,9 @@ fun MainContent(
                 Lifecycle.Event.ON_START -> ScreenKeepAliveService.stop(context)
                 Lifecycle.Event.ON_RESUME -> {
                     if (replayingCurrentState) return@LifecycleEventObserver
-                    if (connectionState == ConnectionState.CONNECTED && activeClient != null && !latestTerminalOnly.value) {
+                    // Covered by the workspace, a screen link is used like a terminal link: no video to resume.
+                    val watchingScreen = !latestTerminalOnly.value && !latestScreenHidden
+                    if (connectionState == ConnectionState.CONNECTED && activeClient != null && watchingScreen) {
                         activeClient.resetVideoStreamState()
                         videoStreamResetNonce += 1
                         coroutineScope.launch(Dispatchers.IO) {
@@ -1920,7 +2024,7 @@ fun MainContent(
                          * 횟수·백오프·수동 재연결 경로는 그대로다.
                          */
                         autoReconnectRef.get()?.invoke(true)
-                    } else if (connectionState == ConnectionState.CONNECTED && activeClient != null && latestTerminalOnly.value) {
+                    } else if (connectionState == ConnectionState.CONNECTED && activeClient != null) {
                         /*
                          * 터미널 전용 연결의 zombie 링크 감지(영상 경로의 실패-send
                          * 감지에 대응). 홈으로 내려가 있는 동안 QUIC가 idle timeout/
@@ -2032,6 +2136,19 @@ fun MainContent(
             // 그사이 dial 이 끝나 게이트가 풀렸으면 아무도 대기열을 비우지 않는다.
             if (!ConnectionGuard.connecting.get()) ConnectionGuard.drainPendingUserConnect()
             return
+        }
+        /*
+         * 자동 재연결 사이에 사용자가 건 연결
+         *
+         * 변경 전 정책 - 다른 dial 이 도는 순간에만 자동 재연결을 멈췄다. 재시도 사이의 쉬는 시간에 누르면 자동
+         *   재연결이 살아남아, 방금 붙은 사용자의 연결을 끊고 다시 걸 수 있었다.
+         * 변경 후 정책 - 사용자가 건 연결은 언제나 자동 재연결을 멈추고 시작한다.
+         * 변경 이유 - 워크스페이스가 스스로 다시 붙는 동안에도 화면 연결이나 다른 Mac 을 고를 수 있다.
+         * 영향 범위 - 사용자가 시작한 연결의 시작 시점만.
+         */
+        if (userInitiated) {
+            reconnectJob?.cancel()
+            ConnectionGuard.reconnectJob.get()?.cancel()
         }
         // 다른 Mac 으로 가는 연결이면 이전 Mac 의 터미널 목록을 지금 비운다(TerminalRepository.prepareFor).
         TerminalHub.repository.prepareFor(fingerprint)
@@ -2289,7 +2406,12 @@ fun MainContent(
                         }
                         mainHandler.post {
                             Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
-                            disconnectClient(nextClient)
+                            // Someone took the Mac back: its screen is theirs, the terminal goes on.
+                            if (message.reason == "host_local_input" && !nextClient.terminalOnly) {
+                                endScreenLink(nextClient)
+                            } else {
+                                disconnectClient(nextClient)
+                            }
                         }
                     }
                     ControlMessageType.AUDIO_CONFIG -> {
@@ -3137,11 +3259,11 @@ fun MainContent(
         if (down && !dialing) autoReconnectRef.get()?.invoke(true)
     }
 
-    BackHandler(enabled = showDeviceList || (!backgroundForTerminal && (isConnected || connectionState == ConnectionState.CONNECTING))) {
-        when {
-            showDeviceList -> onShowDeviceListChange(false)
-            isConnected || connectionState == ConnectionState.CONNECTING -> requestDisconnect(client)
-        }
+    // Over the workspace the Mac screen is up only for a screen link that nothing covers.
+    val screenShowing = (isConnected || isReconnecting) && !terminalOnlySession && !screenHidden
+    val linkBusy = !backgroundForTerminal && (isConnected || connectionState == ConnectionState.CONNECTING)
+    BackHandler(enabled = showDeviceList || linkBusy || (backgroundForTerminal && screenShowing)) {
+        if (showDeviceList) onShowDeviceListChange(false) else requestDisconnect(client)
     }
 
     // Opens the workspace for [device]. When we already hold a live link to
@@ -3185,6 +3307,91 @@ fun MainContent(
             }
         }
         onOpenTerminalWorkspace()
+    }
+
+    /*
+     * 워크스페이스에서 거는 화면 연결과 등록
+     *
+     * 변경 전 정책 - 기기 화면으로 옮긴 뒤 거기서 진행과 결과를 보여 줬다. 옮기면서 이 화면이 새로 만들어져, 연결을
+     *   건 쪽이 받은 상태(모니터 선택 준비 등)가 새 화면에 이어지지 않았다.
+     * 변경 후 정책 - 워크스페이스에 머문 채 건다. 진행과 실패는 얇은 연결 줄이 보이고, 붙으면 Mac 화면이 위로 뜬다.
+     *   실패하면 터미널 방식으로 돌려, 다시 붙을 때 Mac 화면이 갑자기 뜨지 않게 한다. 등록에 실패하면 다시 걸
+     *   Mac 도 쓰던 Mac 으로 되돌린다.
+     * 변경 이유 - 화면 연결을 누르면 예전 기기 화면이 나왔다가 연결됐다.
+     * 영향 범위 - 워크스페이스의 재생 단추, 기기 변경 시트·기기 관리의 화면 연결, QR·직접 입력 등록. 등록한 Mac 이
+     *   없어 기기 화면에서 거는 연결은 그대로다.
+     */
+    fun connectScreen(
+        host: String,
+        port: Int,
+        fingerprint: String,
+        pairingPayload: QRPayload? = null,
+        registering: Boolean = false,
+    ) {
+        onTerminalOverScreenChange(false)
+        val hub = TerminalHub.repository.state.value
+        val sameMac = hub.attached && hub.hostFingerprint.equals(fingerprint, ignoreCase = true)
+        // Already on this Mac's screen, under the workspace: uncovering it is enough.
+        if (!registering && isConnected && !terminalOnlySession && sameMac) return
+        onSelectedConnectionHostChange(host)
+        val previous = Triple(lastConnectedHost, lastConnectedPort, lastConnectedFingerprint)
+        if (backgroundForTerminal) onLastConnectionSaved(host, port, fingerprint)
+        connectToEndpoint(host, port, fingerprint, pairingPayload = pairingPayload, userInitiated = true) { connected ->
+            // Replaced by a newer choice: that one owns the mode and the address now.
+            if (connected || !backgroundForTerminal || ConnectionGuard.pendingUserConnect.get() != null) return@connectToEndpoint
+            Handler(Looper.getMainLooper()).post {
+                onTerminalOnlySessionChange(true)
+                if (registering) onLastConnectionSaved(previous.first, previous.second, previous.third)
+            }
+        }
+    }
+
+    /** 잠든 Mac 에 깨우기 신호를 보내고, 깨어날 시간을 둔 뒤 [reconnect]. */
+    fun wakeMac(device: PairedDevice, reconnect: () -> Unit) {
+        coroutineScope.launch {
+            val sent = withContext(Dispatchers.IO) {
+                runCatching { WakeOnLan.send(device.wakeMacs.orEmpty(), device.macAddress) }.getOrDefault(false)
+            }
+            Toast.makeText(
+                context,
+                context.getString(if (sent) R.string.wake_mac_sent else R.string.wake_mac_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
+            if (!sent) return@launch
+            delay(WAKE_RECONNECT_DELAY_MS)
+            reconnect()
+        }
+    }
+
+    // 얇은 연결 줄(ConnectionStrip)에서 누른 것.
+    LaunchedEffect(workspaceRequest) {
+        val request = workspaceRequest ?: return@LaunchedEffect
+        onWorkspaceRequestHandled()
+        val fingerprint = currentMacFingerprint(
+            devices = devices,
+            connected = isConnected,
+            attachedFingerprint = TerminalHub.repository.state.value.hostFingerprint,
+            lastConnectedFingerprint = lastConnectedFingerprint,
+        )
+        val device = devices.firstOrNull { it.fingerprint.equals(fingerprint, ignoreCase = true) }
+        if (device == null) {
+            // No record to act on (it was being added by hand): manage what there is.
+            onShowDeviceListChange(true)
+            return@LaunchedEffect
+        }
+        val host = client?.endpoint?.host
+            ?: lastConnectedHost.takeIf { it.isNotEmpty() && lastConnectedFingerprint.equals(device.fingerprint, ignoreCase = true) }
+            ?: device.tailscaleHost?.takeIf { it.isNotBlank() }
+            ?: device.macAddress
+        when (request) {
+            WorkspaceRequest.SCREEN -> connectScreen(host, client?.endpoint?.port ?: device.port, device.fingerprint)
+            WorkspaceRequest.RECONNECT -> openTerminalWorkspace(device, host)
+            WorkspaceRequest.WAKE -> wakeMac(device) { openTerminalWorkspace(device, host) }
+            WorkspaceRequest.MANAGE -> {
+                focusedDeviceFingerprint = device.fingerprint
+                onShowDeviceListChange(true)
+            }
+        }
     }
 
     /*
@@ -3261,12 +3468,9 @@ fun MainContent(
                  * 변경 이유 - 승인되지 않은 Mac 이 등록된 것처럼 남지 않게.
                  * 영향 범위 - QR 확인 단추. 승인 뒤 저장 내용(주소·Tailscale·포트·토큰)은 그대로.
                  */
-                connectToEndpoint(host, payload.port, payload.fingerprint, pairingPayload = payload, userInitiated = true)
-                // Pairing continues as a screen connection, which MAIN shows.
-                if (backgroundForTerminal) {
-                    onShowDeviceListChange(false)
-                    onOpenScreenHome()
-                }
+                // Over the workspace its connection strip shows how pairing goes.
+                if (backgroundForTerminal) onShowDeviceListChange(false)
+                connectScreen(host, payload.port, payload.fingerprint, pairingPayload = payload, registering = true)
             },
             onDismiss = { onPendingQRPayloadChange(null) },
         )
@@ -3284,9 +3488,7 @@ fun MainContent(
             },
             onConnectDevice = { device, host ->
                 onShowDeviceSwitcherChange(false)
-                onSelectedConnectionHostChange(host)
-                connectToEndpoint(host, device.port, device.fingerprint, pairingPayload = null, userInitiated = true)
-                onOpenScreenHome()
+                connectScreen(host, device.port, device.fingerprint)
             },
             onManageDevice = { device ->
                 onShowDeviceSwitcherChange(false)
@@ -3332,10 +3534,8 @@ fun MainContent(
                 },
                 onDownloadMac = { openMacDownloadPage(context) },
                 onConnectDevice = { device, host ->
-                    onSelectedConnectionHostChange(host)
                     onShowDeviceListChange(false)
-                    connectToEndpoint(host, device.port, device.fingerprint, pairingPayload = null, userInitiated = true)
-                    if (backgroundForTerminal) onOpenScreenHome()
+                    connectScreen(host, device.port, device.fingerprint)
                 },
                 manualEntry = {
                     ManualEntryCard(
@@ -3344,8 +3544,7 @@ fun MainContent(
                         // 기기 화면의 직접 입력과 같다: 저장하지 않고 연결해 페어링 승인을 요청한다.
                         onSaveManualDevice = { host, port, fingerprint ->
                             onShowDeviceListChange(false)
-                            connectToEndpoint(host, port, fingerprint, pairingPayload = null, userInitiated = true)
-                            if (backgroundForTerminal) onOpenScreenHome()
+                            connectScreen(host, port, fingerprint, registering = true)
                         },
                     )
                 },
@@ -3396,6 +3595,10 @@ fun MainContent(
         } else if (backgroundForTerminal) {
             // Over the workspace there is no device screen to draw; an empty layer lets touches through.
             Spacer(Modifier.fillMaxSize())
+        } else if (debugAutoconnectEndpoint == null && hasPairedMac(devices)) {
+            // Right after the first pairing: the Mac screen covers this, then the workspace takes over.
+            // The device screen must not show through while one slides away and the other comes in.
+            Spacer(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         } else {
         Scaffold(
             modifier = Modifier
@@ -3477,17 +3680,7 @@ fun MainContent(
                 },
                 onWakeDevice = { device ->
                     val host = selectedConnectionHost ?: device.macAddress
-                    coroutineScope.launch {
-                        val sent = withContext(Dispatchers.IO) {
-                            runCatching { WakeOnLan.send(device.wakeMacs.orEmpty(), device.macAddress) }.getOrDefault(false)
-                        }
-                        Toast.makeText(
-                            context,
-                            context.getString(if (sent) R.string.wake_mac_sent else R.string.wake_mac_failed),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                        if (!sent) return@launch
-                        delay(WAKE_RECONNECT_DELAY_MS)
+                    wakeMac(device) {
                         connectToEndpoint(host, device.port, device.fingerprint, pairingPayload = null, userInitiated = true)
                     }
                 },
@@ -3548,7 +3741,7 @@ fun MainContent(
     // 화면연결 진입/종료도 터미널과 같은 push/pop 수평 슬라이드로
     // 통일한다(예전 아래 1/4 올라옴+페이드 제거).
     AnimatedContent(
-        targetState = (isConnected || isReconnecting) && !terminalOnlySession && !backgroundForTerminal,
+        targetState = screenShowing,
         transitionSpec = {
             if (targetState) NavigationTransitions.push() else NavigationTransitions.pop()
         },
@@ -3885,7 +4078,7 @@ fun MainContent(
             // so it isn't the easy-to-miss secondary button.
             confirmButton = {
                 TextButton(onClick = {
-                    disconnectClient(disconnectTarget, lockScreen = true, sleepDisplay = true)
+                    endScreenLink(disconnectTarget, lockScreen = true, sleepDisplay = true)
                     pendingDisconnectClient = null
                 }) {
                     Text(stringResource(R.string.disconnect_lock_and_screen_off))
@@ -3893,7 +4086,7 @@ fun MainContent(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    disconnectClient(disconnectTarget, lockScreen = false, sleepDisplay = false)
+                    endScreenLink(disconnectTarget, lockScreen = false, sleepDisplay = false)
                     pendingDisconnectClient = null
                 }) {
                     Text(stringResource(R.string.screen_off_keep))

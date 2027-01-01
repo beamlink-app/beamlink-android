@@ -34,8 +34,21 @@ class DeviceStorage(context: Context) {
 
     fun saveDevice(device: PairedDevice) {
         val existingDevice = getDevices().firstOrNull { saved -> isSameMac(saved, device) }
+        /*
+         * 다시 연결할 때의 기기 이름
+         *
+         * 변경 전 정책 - 연결 기록에는 이름이 없어 주소를 이름 자리에 넣어 저장했고, 페어링 때 받은 Mac 이름이 첫
+         *   재연결에서 주소로 덮였다. 별칭을 정한 기기만 이름이 보였다.
+         * 변경 후 정책 - 새 기록의 이름이 주소일 뿐이면 알던 이름을 지킨다. 알던 이름도 주소였으면 새 주소를 쓴다.
+         * 변경 이유 - 워크스페이스의 얇은 연결 줄이 기기 이름을 보여 준다.
+         * 영향 범위 - 별칭 없는 기기의 저장된 이름. 이미 주소로 덮인 기록은 다시 등록하거나 별칭을 정하면 바뀐다.
+         */
+        val knownName = existingDevice?.let { saved ->
+            saved.deviceName.takeUnless { it == saved.macAddress || it == saved.tailscaleHost }
+        }
         val nextDevice = if (existingDevice != null) {
             device.copy(
+                deviceName = device.deviceName.takeUnless { it == device.macAddress } ?: knownName ?: device.deviceName,
                 isTrusted = existingDevice.isTrusted || device.isTrusted,
                 tailscaleHost = device.tailscaleHost ?: existingDevice.tailscaleHost,
                 port = device.port,

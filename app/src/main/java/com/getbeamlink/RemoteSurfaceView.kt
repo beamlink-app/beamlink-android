@@ -572,11 +572,20 @@ class RemoteSurfaceView @JvmOverloads constructor(
         return true
     }
 
+    /*
+     * 폰의 뒤로 가기
+     *
+     * 변경 전 정책 - 볼륨 키만 폰에 남기고 나머지는 모두 Mac 에 보낼 키로 가져갔다. Android 15 이하는 뒤로 가기도
+     *   키로 전달해, Mac 화면에서 뒤로 가기가 아무 일도 하지 않았다.
+     * 변경 후 정책 - 뒤로 가기도 폰에 남긴다.
+     * 변경 이유 - 뒤로 가기는 화면 연결을 끝내고 워크스페이스로 돌아가는 동작이다. Mac 에는 대응하는 키가 없다.
+     * 영향 범위 - Android 15 이하의 Mac 화면 뒤로 가기. 그 뒤 버전은 키로 전달하지 않아 원래 됐다.
+     */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // 볼륨 키는 호스트로 전송하지 않고 안드로이드 시스템 볼륨(STREAM_MUSIC)을
         // 조절하도록 넘긴다. Activity가 setVolumeControlStream(STREAM_MUSIC)을
         // 설정했으므로 하드웨어 볼륨 키가 AudioTrack 출력 볼륨을 직접 바꾼다.
-        if (isVolumeKey(keyCode)) return false
+        if (isPhoneKey(keyCode)) return false
         if (sendPrintableText(event)) return true
         modifierFlags = modifierFlagsFor(event, keyCode, pressed = true)
         sendKeyEvent(InputEventType.KEY_DOWN, keyCode, modifierFlags)
@@ -584,7 +593,7 @@ class RemoteSurfaceView @JvmOverloads constructor(
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (isVolumeKey(keyCode)) return false
+        if (isPhoneKey(keyCode)) return false
         if (isPrintableTextEvent(event) && externalModifierFlags() == 0 && externalOneShotKeyCode != keyCode) return true
         modifierFlags = modifierFlagsFor(event, keyCode, pressed = false)
         sendKeyEvent(InputEventType.KEY_UP, keyCode, modifierFlags)
@@ -592,8 +601,10 @@ class RemoteSurfaceView @JvmOverloads constructor(
         return true
     }
 
-    private fun isVolumeKey(keyCode: Int): Boolean =
-        keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+    /** Mac 에 보내지 않고 폰이 처리하는 키. */
+    private fun isPhoneKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_BACK ||
+            keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
             keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
             keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
 

@@ -591,6 +591,23 @@ class RemoteSurfaceViewBehaviorTest {
     }
 
     @Test
+    fun theBackAndVolumeKeysAreLeftToThePhone() {
+        val surface = remoteSurface(width = 1_000, height = 1_000)
+        val transport = connectedTransport()
+        surface.bindControlClient(transport, UUID.randomUUID())
+
+        listOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_VOLUME_UP).forEach { key ->
+            assertEquals(false, surface.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key)))
+            assertEquals(false, surface.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key)))
+        }
+        assertEquals(
+            emptyList<InputEventType>(),
+            transport.sentControlMessages.mapNotNull { it.eventType }
+                .filter { it == InputEventType.KEY_DOWN || it == InputEventType.KEY_UP },
+        )
+    }
+
+    @Test
     fun lockedExternalModifierFlagsApplyAcrossMultipleHardwareKeysWithoutConsumption() {
         val surface = remoteSurface(width = 1_000, height = 1_000)
         val transport = connectedTransport()
