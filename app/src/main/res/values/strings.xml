@@ -583,6 +583,10 @@
     <string name="agent_channel_attention_description">Alerts when a coding agent is waiting for your input</string>
     <string name="agent_channel_done">Agent finished</string>
     <string name="agent_channel_done_description">Alerts when a coding agent finishes its work</string>
+    <string name="alerts">Alerts</string>
+    <string name="alerts_unread">%1$d unread</string>
+    <string name="alerts_clear">Clear all</string>
+    <string name="alerts_none">Agent alerts of the last 7 days show up here.</string>
     <string name="agent_alert_finished">Finished</string>
     <string name="agent_alert_test">Agent alerts from this Mac come to this phone</string>
 </resources>

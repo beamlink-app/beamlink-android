@@ -578,6 +578,10 @@
     <string name="agent_channel_attention_description">코딩 에이전트가 사용자 입력을 기다릴 때 알림</string>
     <string name="agent_channel_done">에이전트 작업 종료</string>
     <string name="agent_channel_done_description">코딩 에이전트 작업이 끝났을 때 알림</string>
+    <string name="alerts">알림</string>
+    <string name="alerts_unread">안 읽음 %1$d개</string>
+    <string name="alerts_clear">모두 지우기</string>
+    <string name="alerts_none">최근 7일 동안 받은 에이전트 알림이 여기에 모입니다.</string>
     <string name="agent_alert_finished">작업 종료</string>
     <string name="agent_alert_test">이 Mac의 에이전트 알림이 이 폰으로 와요</string>
 </resources>

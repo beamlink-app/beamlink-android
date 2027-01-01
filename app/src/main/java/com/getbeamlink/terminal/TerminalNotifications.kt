@@ -102,6 +102,7 @@ class TerminalNotifications(private val context: Context) {
      */
     fun cancel(terminalId: String, macFingerprint: String, upTo: Long? = null) {
         AgentPopups.dismiss(terminalId, macFingerprint, upTo)
+        AlertInbox.markSeen(context, terminalId, macFingerprint, upTo)
         val manager = manager ?: return
         val active = manager.activeNotifications.orEmpty().toList()
         val gone = active.filter { shown ->
@@ -136,8 +137,11 @@ class TerminalNotifications(private val context: Context) {
         macFingerprint: String?,
         at: Long? = null,
     ) {
+        val body = bodyFor(status) ?: return
+        // Kept whether or not it can be posted: the list needs no permission.
+        AlertInbox.add(context, terminalId, macFingerprint, agentName(agent), displayName, status, at)
         if (AgentPopups.appInFront) {
-            if (bodyFor(status) != null) AgentPopups.show(terminalId, macFingerprint, agentName(agent), displayName, status, at)
+            AgentPopups.show(terminalId, macFingerprint, agentName(agent), displayName, status, at)
             return
         }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
@@ -146,7 +150,6 @@ class TerminalNotifications(private val context: Context) {
             return
         }
         val title = "${agentName(agent)} · $displayName"
-        val body = bodyFor(status) ?: return
         val channelId = channelFor(status)
         val tag = tag(terminalId, macFingerprint)
         val tapIntent = Intent(context, MainActivity::class.java).apply {

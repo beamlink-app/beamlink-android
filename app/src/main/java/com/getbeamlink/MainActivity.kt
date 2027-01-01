@@ -3731,10 +3731,11 @@ fun MainContent(
                 onRemoveDevice = { device: PairedDevice ->
                     val current = TerminalHub.repository.state.value.hostFingerprint ?: lastConnectedFingerprint
                     deviceStorage.removeDevice(device)
-                    // The last record of that Mac is gone: so are its push key (PushReceiver) and its recent sessions.
+                    // The last record of that Mac is gone: so are its push key (PushReceiver), its recent sessions and its alerts.
                     if (deviceStorage.getDevices().none { it.fingerprint.equals(device.fingerprint, ignoreCase = true) }) {
                         PushStore(context).forgetKey(device.fingerprint)
                         com.getbeamlink.terminal.RecentTerminalStore.forget(context, device.fingerprint)
+                        com.getbeamlink.terminal.AlertInbox.forget(context, device.fingerprint)
                     }
                     onRefreshDevices()
                     val next = deviceStorage.getMostRecentPairedDevice()

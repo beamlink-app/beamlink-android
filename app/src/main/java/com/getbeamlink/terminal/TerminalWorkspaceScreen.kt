@@ -145,6 +145,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.sp
 import com.getbeamlink.protocol.FileEntry
 import com.getbeamlink.BeamLinkAppBarTitle
+import com.getbeamlink.ui.AlertInboxButton
+import com.getbeamlink.ui.AlertInboxSheet
 import com.getbeamlink.ui.CustomToolbarKey
 import com.getbeamlink.ui.LiquidItem
 import com.getbeamlink.ui.SectionFold
@@ -316,6 +318,7 @@ fun TerminalWorkspaceScreen(
         selectedId = null
     }
     var showSubagents by remember { mutableStateOf(false) }
+    var showAlerts by remember { mutableStateOf(false) }
     /** Sessions (collapseKey of Mac and id) whose subagents are unfolded in the list. */
     var openSubagents by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(listOf<String>()) }
     val subagentsLifecycle = LocalLifecycleOwner.current
@@ -356,6 +359,7 @@ fun TerminalWorkspaceScreen(
             SessionOpenRequest.Outcome.OPEN -> {
                 openSession(requestHub, request.terminalId)
                 showSubagents = false
+                showAlerts = false
                 SessionOpenRequests.finish(request)
             }
             SessionOpenRequest.Outcome.GONE -> {
@@ -502,6 +506,7 @@ fun TerminalWorkspaceScreen(
                     onReconnectDevice = onReconnectDevice,
                     onReconnectMac = onReconnectMac,
                     onOpen = openSession,
+                    onOpenAlerts = { showAlerts = true },
                     onOpenDevices = onOpenDevices,
                     onOpenSettings = onOpenSettings,
                 )
@@ -550,6 +555,17 @@ fun TerminalWorkspaceScreen(
         )
     }
 
+    if (showAlerts) {
+        AlertInboxSheet(
+            macName = { mac -> hubs.takeIf { it.size > 1 }?.firstOrNull { it.key == mac?.uppercase() }?.mac?.name },
+            onOpen = { entry ->
+                showAlerts = false
+                // The same route as a tapped notification.
+                SessionOpenRequests.post(entry.terminalId, entry.macFingerprint)
+            },
+            onDismiss = { showAlerts = false },
+        )
+    }
     if (showSubagents && selected != null && selectedState != null) {
         SubagentsSheet(selectedState.subagents[selected.id].orEmpty(), supported = selectedState.tellsSubagents) { showSubagents = false }
     }
@@ -648,6 +664,7 @@ private fun TerminalHubScreen(
     onReconnectDevice: () -> Unit,
     onReconnectMac: (String) -> Unit,
     onOpen: (MacHub, String) -> Unit,
+    onOpenAlerts: () -> Unit,
     onOpenDevices: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -804,7 +821,7 @@ private fun TerminalHubScreen(
              * 워크스페이스 상단 막대
              *
              * 변경 전 정책 - 왼쪽 위 화살표(연결을 끊고 기기 화면으로)와 제목, 내 머신 보내기, + 가 있었다.
-             * 변경 후 정책 - 기기 화면과 같은 로고에 기기 변경 · + · 설정을 둔다. 화살표는 없다. 내 머신 보내기는
+             * 변경 후 정책 - 기기 화면과 같은 로고에 알림 · 기기 변경 · + · 설정을 둔다. 화살표는 없다. 내 머신 보내기는
              *   기기 관리의 연결된 Mac 카드에서 한다(이제 연결된 채로 기기 관리를 열 수 있다).
              * 변경 이유 - 워크스페이스가 앱의 첫 화면이라 돌아갈 곳이 없고, 기기와 설정을 여기서 바로 열어야 한다.
              * 영향 범위 - 목록 화면의 상단 막대만. 세션 화면의 막대와 + 의 동작은 그대로다.
@@ -831,6 +848,7 @@ private fun TerminalHubScreen(
                             )
                         }
                     }
+                    AlertInboxButton(onOpenAlerts)
                     IconButton(onClick = onOpenDevices) {
                         Icon(
                             Icons.Filled.Devices,

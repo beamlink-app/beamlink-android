@@ -34,6 +34,10 @@ object AgentPopups {
     @Volatile
     var appInFront = false
 
+    /** The list of past alerts (AlertInbox) is open: a new one shows up there. */
+    @Volatile
+    var listOpen = false
+
     private val ids = AtomicLong()
     private val _current = MutableStateFlow<Popup?>(null)
     val current: StateFlow<Popup?> = _current.asStateFlow()
@@ -54,6 +58,7 @@ object AgentPopups {
             if (last.size > MAX_REMEMBERED) last.remove(last.keys.first())
             if (echo) return
         }
+        if (listOpen) return
         _current.value = Popup(terminalId, macFingerprint, agent, name, status, at, ids.incrementAndGet())
     }
 
@@ -78,6 +83,7 @@ object AgentPopups {
 
     internal fun reset() {
         appInFront = false
+        listOpen = false
         _current.value = null
         synchronized(last) { last.clear() }
     }

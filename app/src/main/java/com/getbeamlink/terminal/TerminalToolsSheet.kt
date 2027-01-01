@@ -772,7 +772,7 @@ private val DiffHunkColor = Color(0xFF39C5CF)
 
 /** ISO-8601 날짜를 '방금/3분 전/2일 전' 형태로. 파싱 실패 시 날짜 부분. */
 @Composable
-private fun relativeTime(iso: String): String {
+internal fun relativeTime(iso: String): String {
     val seconds = runCatching {
         val instant = java.time.OffsetDateTime.parse(iso).toInstant()
         java.time.Duration.between(instant, java.time.Instant.now()).seconds
