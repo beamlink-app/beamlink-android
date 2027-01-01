@@ -169,20 +169,20 @@
     <string name="monitor_body">꺼져 있으면 연결할 때마다 Mac의 첫 번째(기본) 모니터로 시작합니다. 켜면 지난번에 보던 모니터를 기억해 이어서 보여줍니다.</string>
 
     <!-- Settings screen: performance overlay -->
-    <string name="overlay_title">Performance overlay</string>
-    <string name="overlay_subtitle">Show live connection HUD while controlling</string>
-    <string name="overlay_enabled">Overlay enabled</string>
-    <string name="overlay_hidden">Overlay hidden</string>
-    <string name="overlay_display_items">Display items</string>
+    <string name="overlay_title">성능 표시</string>
+    <string name="overlay_subtitle">Mac 화면 위에 연결 상태를 실시간으로 보여줍니다</string>
+    <string name="overlay_enabled">표시함</string>
+    <string name="overlay_hidden">숨김</string>
+    <string name="overlay_display_items">표시할 항목</string>
 
     <!-- Settings screen: pointer size -->
-    <string name="pointer_title">Pointer size</string>
-    <string name="pointer_subtitle">Virtual cursor size on remote screen</string>
+    <string name="pointer_title">포인터 크기</string>
+    <string name="pointer_subtitle">Mac 화면에 보이는 가상 커서의 크기</string>
 
     <!-- Settings screen: trusted devices -->
-    <string name="trusted_title">Trusted devices</string>
-    <string name="trusted_subtitle">Allow quick reconnect only for devices you trust</string>
-    <string name="trusted_empty">No paired devices yet</string>
+    <string name="trusted_title">신뢰하는 기기</string>
+    <string name="trusted_subtitle">신뢰하는 기기만 빠르게 다시 연결합니다</string>
+    <string name="trusted_empty">아직 등록한 기기가 없습니다</string>
 
     <!-- Device list screen -->
     <string name="device_list_title">연결된 기기</string>
