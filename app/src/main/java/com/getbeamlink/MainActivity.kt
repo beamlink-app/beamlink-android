@@ -688,7 +688,16 @@ fun BeamLinkApp(
     //  - 터미널 직접 진입(홈 버튼/허브 목록): 연결 자체를 terminal-only로 한다.
     //    connectToEndpoint가 VIDEO_CONFIG/START_VIDEO를 아예 보내지 않고,
     //    CONNECTED 상태에서도 화면제어 대신 터미널 랜딩 카드를 보여준다.
-    var terminalOnlySession by remember { mutableStateOf(false) }
+    /*
+     * 다시 만들어진 화면의 연결 방식
+     *
+     * 변경 전 정책 - 화면이 다시 만들어지면(글씨 크기·다크 모드·언어 변경) 터미널 전용이라는 표시를 잃었다. 그때 재연결
+     *   중이면 화면 연결로 보고, 영상이 없는 Mac 화면이 워크스페이스를 덮었다.
+     * 변경 후 정책 - 표시를 저장해 둔다. 다시 만들어져도 터미널로 쓰던 연결은 터미널로 남는다.
+     * 변경 이유 - 워크스페이스를 쓰는 중에 열지 않은 Mac 화면이 나오면 안 된다.
+     * 영향 범위 - 화면이 다시 만들어진 직후. 연결 상태는 그대로 처음부터 시작하고, 새 연결은 늘 자기 방식을 다시 정한다.
+     */
+    var terminalOnlySession by rememberSaveable { mutableStateOf(false) }
     var showSplash by remember { mutableStateOf(true) }
     /*
      * 앱 복원 뒤 연결 상태
