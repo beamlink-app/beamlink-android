@@ -32,6 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -84,6 +87,16 @@ fun AgentPopupHost(
             )
         }
     }
+}
+
+/**
+ * The popup's own tone. A shadow hardly shows on the dark theme, so there it is a little lighter than the cards
+ * under it; half a step keeps the small text readable. The light theme's surface is already the lightest.
+ */
+@Composable
+private fun popupColor(): Color {
+    val colors = MaterialTheme.colorScheme
+    return if (colors.surface.luminance() < 0.5f) lerp(colors.surface, colors.surfaceVariant, 0.5f) else colors.surface
 }
 
 @Composable
@@ -149,9 +162,10 @@ private fun AgentPopupCard(popup: AgentPopups.Popup, macName: String?, onOpen: (
                 }
             },
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 8.dp,
+        color = popupColor(),
+        // Only a hint of an edge: the tone and the shadow set the popup apart.
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+        shadowElevation = 16.dp,
     ) {
         Row(
             modifier = Modifier.clickable(onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp),
