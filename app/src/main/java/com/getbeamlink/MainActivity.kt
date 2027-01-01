@@ -918,13 +918,33 @@ fun BeamLinkApp(
 
     // A tap is handled where the connection lives (MainContent on MAIN or
     // TERMINALS): leave any other page for it.
+    /*
+     * 누른 알림을 기다리는 시간
+     *
+     * 변경 전 정책 - 그 Mac 에 이미 연결을 걸고 있을 때 누른 알림은 연결이 끝내 안 돼도 남았다. 한참 뒤에 연결되면 다른
+     *   일을 하던 중에 그 세션이 열렸고, 그사이 화면이 다시 만들어지면(글씨 크기·다크 모드·언어 변경) 설정을 보다가도
+     *   워크스페이스로 옮겨졌다.
+     * 변경 후 정책 - 누르고 [OTHER_MAC_WAIT_MS] 안에 그 Mac 에 붙지 못하면 알리고 요청을 버린다. 워크스페이스로 가는 것은
+     *   요청마다 한 번이다.
+     * 변경 이유 - 누른 지 오래된 알림이 보던 화면을 바꾸면 안 된다.
+     * 영향 범위 - 알림·앱 안 팝업·알림함에서 연 세션과 앱을 켤 때의 마지막 세션 복원(이때는 안내가 없다). 붙은 뒤의 처리는
+     *   그대로다.
+     */
     LaunchedEffect(sessionOpenRequest) {
-        if (sessionOpenRequest == null) return@LaunchedEffect
-        // These open over the workspace: they must not cover the session that was tapped.
-        showDeviceList = false
-        showDeviceSwitcher = false
-        showQRScanner = false
-        currentRoute = if (hasPairedMac) AppRoute.TERMINALS.name else AppRoute.MAIN.name
+        val request = sessionOpenRequest ?: return@LaunchedEffect
+        if (SessionOpenRequests.claimRoute(request)) {
+            // These open over the workspace: they must not cover the session that was tapped.
+            showDeviceList = false
+            showDeviceSwitcher = false
+            showQRScanner = false
+            currentRoute = if (hasPairedMac) AppRoute.TERMINALS.name else AppRoute.MAIN.name
+        }
+        delay(SessionOpenRequests.timeLeft(request, OTHER_MAC_WAIT_MS))
+        // Connected: the workspace is reading that Mac's list and finishes the request.
+        if (TerminalHub.repositories().any { it.state.value.attached && request.isFor(it.state.value.hostFingerprint) }) return@LaunchedEffect
+        if (SessionOpenRequests.finish(request) && !request.silent) {
+            Toast.makeText(context, R.string.session_open_unreachable, Toast.LENGTH_LONG).show()
+        }
     }
 
     LaunchedEffect(debugAutoconnectEndpoint) {
@@ -3598,8 +3618,9 @@ fun MainContent(
             }
             // Connected: the workspace opens the session once that Mac's list is in, and finishes the request.
             if (settled != MacLinks.Phase.CONNECTED) {
-                SessionOpenRequests.finish(request)
-                if (!request.silent) Toast.makeText(context, R.string.session_open_unreachable, Toast.LENGTH_LONG).show()
+                if (SessionOpenRequests.finish(request) && !request.silent) {
+                    Toast.makeText(context, R.string.session_open_unreachable, Toast.LENGTH_LONG).show()
+                }
             }
             return@LaunchedEffect
         }
@@ -3626,9 +3647,8 @@ fun MainContent(
                 if (connected) return@connectToEndpoint
                 if (request.silent) retryWorkspaceRestore(device.fingerprint)
                 Handler(Looper.getMainLooper()).post {
-                    SessionOpenRequests.finish(request)
                     // A restore stays quiet like the start-up reconnect; the hub keeps retrying.
-                    if (!request.silent) {
+                    if (SessionOpenRequests.finish(request) && !request.silent) {
                         Toast.makeText(context, R.string.session_open_unreachable, Toast.LENGTH_LONG).show()
                     }
                 }

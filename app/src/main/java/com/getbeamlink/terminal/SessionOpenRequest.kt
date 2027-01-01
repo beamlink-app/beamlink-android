@@ -69,11 +69,17 @@ data class SessionOpenRequest(
 object SessionOpenRequests {
     private val ids = AtomicLong()
     private val connectClaimed = AtomicLong(0)
+    private val routeClaimed = AtomicLong(0)
+
+    /** Id of the newest request and when it was posted (nanoTime). */
+    @Volatile
+    private var posted = 0L to 0L
     private val _pending = MutableStateFlow<SessionOpenRequest?>(null)
     val pending: StateFlow<SessionOpenRequest?> = _pending.asStateFlow()
 
     fun post(terminalId: String?, macFingerprint: String?, silent: Boolean = false): SessionOpenRequest? {
         val request = SessionOpenRequest.from(terminalId, macFingerprint, ids.incrementAndGet(), silent) ?: return null
+        posted = request.id to System.nanoTime()
         _pending.value = request
         return request
     }
@@ -82,10 +88,19 @@ object SessionOpenRequests {
     fun claimConnect(request: SessionOpenRequest): Boolean =
         connectClaimed.getAndSet(request.id) != request.id
 
-    /** Clears [request] only, so a newer tap that arrived meanwhile survives. */
-    fun finish(request: SessionOpenRequest) {
-        _pending.compareAndSet(request, null)
+    /** True for the first caller per request: a screen made anew must not go to the workspace again. */
+    fun claimRoute(request: SessionOpenRequest): Boolean =
+        routeClaimed.getAndSet(request.id) != request.id
+
+    /** What is left of [waitMs] since [request] was posted, also when the screen was made anew in between. */
+    fun timeLeft(request: SessionOpenRequest, waitMs: Long): Long {
+        val (id, at) = posted
+        if (id != request.id) return 0
+        return (waitMs - (System.nanoTime() - at) / 1_000_000).coerceIn(0, waitMs)
     }
+
+    /** Clears [request] only, so a newer tap that arrived meanwhile survives. False when it was already done with. */
+    fun finish(request: SessionOpenRequest): Boolean = _pending.compareAndSet(request, null)
 
     fun clear() {
         _pending.value = null

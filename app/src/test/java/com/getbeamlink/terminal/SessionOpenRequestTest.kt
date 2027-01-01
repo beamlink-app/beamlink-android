@@ -63,6 +63,24 @@ class SessionOpenRequestTest {
     }
 
     @Test
+    fun aTapMovesTheScreenOnceAndIsGivenUpOnce() {
+        val first = SessionOpenRequests.post("w5", mac)!!
+        assertTrue(SessionOpenRequests.claimRoute(first))
+        assertFalse("the screen was made anew", SessionOpenRequests.claimRoute(first))
+        assertTrue(SessionOpenRequests.timeLeft(first, 25_000) in 1..25_000)
+        Thread.sleep(30)
+        assertEquals(0, SessionOpenRequests.timeLeft(first, 20))
+
+        val second = SessionOpenRequests.post("w5", mac)!!
+        assertTrue(SessionOpenRequests.claimRoute(second))
+        assertEquals("replaced", 0, SessionOpenRequests.timeLeft(first, 25_000))
+        assertFalse(SessionOpenRequests.finish(first))
+        assertEquals(second, SessionOpenRequests.pending.value)
+        assertTrue(SessionOpenRequests.finish(second))
+        assertFalse(SessionOpenRequests.finish(second))
+    }
+
+    @Test
     fun opensOnlyOnTheMacThatSentItOnceThisConnectionListedIt() {
         val request = SessionOpenRequest("w5", mac, 1)
         assertEquals(SessionOpenRequest.Outcome.WAIT, request.outcome(hub(attached = false, terminals = listOf("w5"))))
