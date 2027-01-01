@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -153,7 +154,7 @@ fun SettingsScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(SettingsPagePadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             SectionCard(
@@ -357,7 +358,7 @@ fun ScreenSettingsScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(SettingsPagePadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             SectionCard(
@@ -772,7 +773,7 @@ fun TerminalToolbarSettingsScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(SettingsPagePadding),
         ) {
             SectionCard(
                 title = stringResource(R.string.terminal_toolbar_title),
@@ -792,6 +793,9 @@ fun TerminalToolbarSettingsScreen(
 }
 
 private const val SUPPORT_EMAIL = BeamLinkLinks.SUPPORT_EMAIL
+
+/** Around the cards of the settings and the pages opened from them. */
+private val SettingsPagePadding = PaddingValues(horizontal = 12.dp, vertical = 20.dp)
 
 /** A tappable settings row: title, supporting line, and a chevron. */
 @Composable
@@ -856,7 +860,7 @@ fun DiagnosticsScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(SettingsPagePadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             DiagnosticsHeader(snapshot)
@@ -940,7 +944,7 @@ fun OpenSourceLicensesScreen(onBack: () -> Unit) {
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(SettingsPagePadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             SectionCard(
