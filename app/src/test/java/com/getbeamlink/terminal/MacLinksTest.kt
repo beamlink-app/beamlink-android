@@ -142,6 +142,29 @@ class MacLinksTest {
     }
 
     @Test
+    fun aMacThatCannotBeReachedSaysSoUntilItConnectsAndRetriesAtOnceWhenAsked() {
+        start()
+        assertEquals("AA", links.main.value)
+        eventually("dialed") { running("BB").size == 1 }
+        running("BB").single().connected()
+        running("BB").single().end.complete(End.DROPPED)
+        eventually("dialed again") { runs.count { it.device.fingerprint == "BB" } == 2 }
+        assertEquals("it was there a moment ago", Phase.CONNECTING, phase("BB"))
+
+        running("BB").single().end.complete(End.DROPPED)
+        eventually("third try") { runs.count { it.device.fingerprint == "BB" } == 3 }
+        assertEquals("trying on its own does not hide that", Phase.UNREACHABLE, phase("BB"))
+
+        links.retry("bb")
+        assertEquals(Phase.CONNECTING, phase("BB"))
+        eventually("asked for") { runs.count { it.device.fingerprint == "BB" } == 4 && running("BB").size == 1 }
+        running("BB").single().connected()
+        links.retry("bb")
+        Thread.sleep(50)
+        assertEquals("a connected Mac is left alone", 4, runs.count { it.device.fingerprint == "BB" })
+    }
+
+    @Test
     fun leavingTheAppForAMomentKeepsTheLinksAndLongerClosesThem() {
         start()
         eventually("dialed") { running("BB").size == 1 }

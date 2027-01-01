@@ -54,11 +54,12 @@ class MacLinks(
     private val retryFirstMs: Long = RETRY_FIRST_MS,
 ) {
     enum class Phase {
+        /** On the way, also right after a connection dropped. */
         CONNECTING,
         CONNECTED,
 
-        /** Not connected; tried again after a while. */
-        WAITING,
+        /** The last try failed. Stays so while it keeps trying on its own. */
+        UNREACHABLE,
 
         /** The Mac does not accept this phone. Not tried again until the app comes back or the Mac is registered again. */
         REFUSED,
@@ -104,7 +105,12 @@ class MacLinks(
     /** By upper-case fingerprint. A Mac stays here with its last list while the app is away. */
     val links: StateFlow<Map<String, Link>> = _links.asStateFlow()
 
-    private var primary: String? = null
+    private val _main = MutableStateFlow<String?>(null)
+
+    /** The Mac of the main connection, also while it is still dialing. Upper case; null before the first one. */
+    val main: StateFlow<String?> = _main.asStateFlow()
+
+    private val primary: String? get() = _main.value
     private var visible = false
     private var hiding: Job? = null
 
@@ -114,8 +120,16 @@ class MacLinks(
     @Synchronized
     fun claimPrimary(fingerprint: String) {
         if (primary == key(fingerprint)) return
-        primary = key(fingerprint)
+        _main.value = key(fingerprint)
         sync()
+    }
+
+    /** The user asks for this Mac now: a link that could not connect tries again at once. */
+    @Synchronized
+    fun retry(fingerprint: String) {
+        val link = _links.value[key(fingerprint)] ?: return
+        val device = link.device ?: return
+        if (visible && (link.phase.value == Phase.UNREACHABLE || link.phase.value == Phase.REFUSED)) start(link, device)
     }
 
     @Synchronized
@@ -196,16 +210,17 @@ class MacLinks(
             awaitReleased(link.fingerprint)
             var wait = retryFirstMs
             while (isActive) {
-                report(Phase.CONNECTING)
+                var connected = false
                 val end = dialer.serve(device, link.repository, permit) {
                     wait = retryFirstMs
+                    connected = true
                     report(Phase.CONNECTED)
                 }
                 if (end == End.REFUSED) {
                     report(Phase.REFUSED)
                     return@launch
                 }
-                report(Phase.WAITING)
+                report(if (connected) Phase.CONNECTING else Phase.UNREACHABLE)
                 delay(wait)
                 wait = (wait * 2).coerceAtMost(RETRY_MAX_MS)
             }
@@ -282,6 +297,8 @@ internal class MacLinkDialer(private val context: Context) : MacLinks.Dialer {
                     val refused = unknown || message.reason == "device_blocked"
                     ended.complete(if (refused) MacLinks.End.REFUSED else MacLinks.End.DROPPED)
                 }
+                // The terminal's file tools download over this connection too.
+                ControlMessageType.FILE_TRANSFER_ERROR -> message.requestId?.let { client.cancelDownload(it) }
                 ControlMessageType.ERROR -> if (message.fatal == true) ended.complete(MacLinks.End.DROPPED)
                 else -> Unit
             }
@@ -317,6 +334,7 @@ internal class MacLinkDialer(private val context: Context) : MacLinks.Dialer {
         } finally {
             withContext(NonCancellable + Dispatchers.IO) {
                 repository.detachIfAttachedTo(client)
+                client.cancelAllDownloads()
                 // A Mac locks itself and turns its display off when the only phone on it leaves, unless told not to.
                 // Nobody was watching this Mac's screen from here, and someone may be sitting at it.
                 if (client.trySendControlMessage(leaveScreenAlone(settings))) delay(LEAVE_FLUSH_MS)

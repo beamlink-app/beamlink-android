@@ -144,6 +144,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
@@ -208,6 +209,8 @@ import com.getbeamlink.terminal.MachineOffer
 import com.getbeamlink.terminal.MacWebUrls
 import com.getbeamlink.terminal.SessionOpenRequest
 import com.getbeamlink.terminal.SessionOpenRequests
+import com.getbeamlink.terminal.MacLinks
+import com.getbeamlink.terminal.ShowMacRequest
 import com.getbeamlink.terminal.TerminalHub
 import com.getbeamlink.terminal.TerminalRepository
 import com.getbeamlink.terminal.TerminalWorkspaceScreen
@@ -216,7 +219,9 @@ import com.getbeamlink.ui.ConnectionStrip
 import com.getbeamlink.ui.CustomToolbarKey
 import com.getbeamlink.ui.DeviceListScreen
 import com.getbeamlink.ui.ManualEntryCard
+import com.getbeamlink.ui.MacRequest
 import com.getbeamlink.ui.WorkspaceRequest
+import com.getbeamlink.ui.workspaceMacs
 import com.getbeamlink.ui.currentMacFingerprint
 import com.getbeamlink.storage.AppSettings
 import com.getbeamlink.storage.AppSettingsStorage
@@ -238,11 +243,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.Inet4Address
@@ -709,7 +716,9 @@ fun BeamLinkApp(
     /** 워크스페이스 상단 막대의 기기 단추로 여는 기기 변경 시트. */
     var showDeviceSwitcher by remember { mutableStateOf(false) }
     /** 얇은 연결 줄에서 누른 것. 연결을 맡은 MainContent 가 처리하고 비운다. */
-    var workspaceRequest by remember { mutableStateOf<WorkspaceRequest?>(null) }
+    var workspaceRequest by remember { mutableStateOf<MacRequest?>(null) }
+    /** 기기 변경에서 고른 Mac. 워크스페이스가 그 섹션으로 가고 비운다. */
+    var showMac by remember { mutableStateOf<ShowMacRequest?>(null) }
     /** 화면 연결 중에 워크스페이스를 열어 Mac 화면을 덮어 둔 상태. 뒤로 가면 Mac 화면으로 돌아간다. */
     var terminalOverScreen by remember { mutableStateOf(false) }
     var selectedConnectionHost by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1022,6 +1031,7 @@ fun BeamLinkApp(
             onShowDeviceSwitcherChange = { showDeviceSwitcher = it },
             workspaceRequest = workspaceRequest,
             onWorkspaceRequestHandled = { workspaceRequest = null },
+            onShowMac = { showMac = ShowMacRequest(it) },
             onLeaveWorkspace = { leaveWorkspace() },
             sessionOpenRequest = sessionOpenRequest,
             terminalDisconnectRequested = terminalDisconnectRequested,
@@ -1138,6 +1148,23 @@ fun BeamLinkApp(
                             hasPairedMac
                         if (showTerminalOverlay) {
                             Box(Modifier.fillMaxSize()) {
+                                val claimedMac by remember { TerminalHub.links?.main ?: MutableStateFlow(null) }.collectAsState()
+                                val macLinks by remember { TerminalHub.links?.links ?: MutableStateFlow(emptyMap()) }.collectAsState()
+                                // The connection knows first which Mac it is for; before the first one, the last used.
+                                val mainMac = claimedMac ?: currentMacFingerprint(
+                                    devices = devices,
+                                    connected = connectionState == ConnectionState.CONNECTED,
+                                    attachedFingerprint = terminalHubState.hostFingerprint,
+                                    lastConnectedFingerprint = lastConnectedFingerprint,
+                                )
+                                val mainDevice = devices.firstOrNull { it.fingerprint.equals(mainMac, ignoreCase = true) }
+                                val mainHost = client?.endpoint?.host
+                                    ?: lastConnectedHost.takeIf { it.isNotEmpty() && lastConnectedFingerprint.equals(mainMac, ignoreCase = true) }
+                                    ?: mainDevice?.let { it.tailscaleHost?.takeIf(String::isNotBlank) ?: it.macAddress }
+                                    // A Mac being added has no record yet.
+                                    ?: selectedConnectionHost
+                                    ?: lastConnectedHost.takeIf { it.isNotEmpty() }
+                                val mainName = mainDevice?.let { it.alias ?: it.deviceName } ?: mainHost.orEmpty()
                                 TerminalWorkspaceScreen(
                                     repository = terminalRepository,
                                     downloadCoordinator = fileDownloadCoordinator,
@@ -1152,35 +1179,34 @@ fun BeamLinkApp(
                                     },
                                     onOpenDevices = { showDeviceSwitcher = true },
                                     onOpenSettings = { openSettings() },
-                                    connectionStrip = {
-                                        val fingerprint = currentMacFingerprint(
-                                            devices = devices,
-                                            connected = connectionState == ConnectionState.CONNECTED,
-                                            attachedFingerprint = terminalHubState.hostFingerprint,
-                                            lastConnectedFingerprint = lastConnectedFingerprint,
-                                        )
-                                        val mac = devices.firstOrNull { it.fingerprint.equals(fingerprint, ignoreCase = true) }
-                                        val host = client?.endpoint?.host
-                                            ?: lastConnectedHost.takeIf { it.isNotEmpty() }
-                                            ?: mac?.tailscaleHost?.takeIf { it.isNotBlank() }
-                                            ?: mac?.macAddress
-                                        if (host != null) {
-                                            ConnectionStrip(
-                                                // A Mac being added by hand has no record yet.
-                                                name = mac?.let { it.alias ?: it.deviceName } ?: host,
-                                                address = "$host:${client?.endpoint?.port ?: mac?.port ?: lastConnectedPort}",
-                                                state = connectionState,
-                                                detail = when {
-                                                    connectionState == ConnectionState.ERROR -> connectionError
-                                                    connectionState == ConnectionState.CONNECTING && awaitingPairingApproval ->
-                                                        stringResource(R.string.pairing_awaiting_approval_hint)
-                                                    else -> null
-                                                },
-                                                canWake = !mac?.wakeMacs.isNullOrEmpty(),
-                                                onRequest = { workspaceRequest = it },
-                                            )
-                                        }
-                                    },
+                                    macs = workspaceMacs(
+                                        devices = devices,
+                                        mainMac = mainMac,
+                                        mainName = mainName,
+                                        mainRepository = terminalRepository,
+                                        mainStrip = {
+                                            if (mainHost != null) {
+                                                ConnectionStrip(
+                                                    name = mainName,
+                                                    address = "$mainHost:${client?.endpoint?.port ?: mainDevice?.port ?: lastConnectedPort}",
+                                                    state = connectionState,
+                                                    detail = when {
+                                                        connectionState == ConnectionState.ERROR -> connectionError
+                                                        connectionState == ConnectionState.CONNECTING && awaitingPairingApproval ->
+                                                            stringResource(R.string.pairing_awaiting_approval_hint)
+                                                        else -> null
+                                                    },
+                                                    canWake = !mainDevice?.wakeMacs.isNullOrEmpty(),
+                                                    onRequest = { workspaceRequest = MacRequest(it) },
+                                                )
+                                            }
+                                        },
+                                        links = macLinks,
+                                        onRequest = { workspaceRequest = it },
+                                    ),
+                                    showMac = showMac,
+                                    onMacShown = { showMac = null },
+                                    onReconnectMac = { TerminalHub.links?.retry(it) },
                                     /*
                                      * 워크스페이스에서 시스템 뒤로 가기
                                      *
@@ -1254,8 +1280,10 @@ fun MainContent(
     onOpenTerminalWorkspace: () -> Unit = {},
     showDeviceSwitcher: Boolean = false,
     onShowDeviceSwitcherChange: (Boolean) -> Unit = {},
-    workspaceRequest: WorkspaceRequest? = null,
+    workspaceRequest: MacRequest? = null,
     onWorkspaceRequestHandled: () -> Unit = {},
+    /** 워크스페이스를 이 Mac(지문)의 섹션으로 옮긴다. */
+    onShowMac: (String) -> Unit = {},
     /** 화면 연결은 살아 있고 워크스페이스가 Mac 화면을 덮고 있다. */
     terminalOverScreen: Boolean = false,
     onTerminalOverScreenChange: (Boolean) -> Unit = {},
@@ -1594,7 +1622,10 @@ fun MainContent(
     // close the explorer rather than leaving it up over a dead connection.
     LaunchedEffect(isConnected) {
         if (!isConnected) {
-            downloadCoordinator.cancelAllLocally()
+            // The other Macs' connections are still up (MacLinks).
+            downloadCoordinator.cancelAllLocally(
+                otherMacs = TerminalHub.repositories().drop(1).mapNotNull { it.activeFileTransferClient() }.toSet(),
+            )
             if (fileExplorerState.visible) {
                 updateFileExplorerState { FileExplorerUiState(currentDir = it.currentDir) }
             } else if (fileExplorerState.loading) {
@@ -2171,8 +2202,7 @@ fun MainContent(
             ConnectionGuard.pendingUserConnect.getAndSet(request)?.onResult?.invoke(false)
             Log.i("BeamLinkClient", "connectToEndpoint queued: another connect is in flight, target=$host")
             // 기다리는 동안에도 허브에는 이 Mac 의 것만 보이게 한다.
-            TerminalHub.repository.prepareFor(fingerprint)
-            TerminalHub.links?.claimPrimary(fingerprint)
+            TerminalHub.claimMain(fingerprint)
             onTerminalOnlySessionChange(terminalOnly && pairingPayload == null)
             onStateChange(ConnectionState.CONNECTING)
             onErrorChange(null)
@@ -2193,11 +2223,10 @@ fun MainContent(
             reconnectJob?.cancel()
             ConnectionGuard.reconnectJob.get()?.cancel()
         }
-        // 다른 Mac 으로 가는 연결이면 이전 Mac 의 터미널 목록을 지금 비운다(TerminalRepository.prepareFor).
-        TerminalHub.repository.prepareFor(fingerprint)
-        // 이 Mac 의 보조 연결은 여기서 물러난다(MacLinks). 이전 Mac 은 그 연결이 닫힌 뒤 보조 연결로 돌아온다.
+        // 다른 Mac 으로 가는 연결이면 주 연결의 목록을 그 Mac 의 것으로 바꾼다. 그 Mac 의 보조 연결은 여기서 물러나고,
+        // 이전 Mac 은 그 연결이 닫힌 뒤 보조 연결로 돌아온다(TerminalHub.claimMain).
         ConnectionGuard.dialingMac = fingerprint
-        TerminalHub.links?.claimPrimary(fingerprint)
+        TerminalHub.claimMain(fingerprint)
         // The connect path owns the mode: every normal 연결 resets to the
         // video-session flow; terminal entries pass terminalOnly=true.
         onTerminalOnlySessionChange(terminalOnly && pairingPayload == null)
@@ -3410,10 +3439,64 @@ fun MainContent(
         }
     }
 
-    // 얇은 연결 줄(ConnectionStrip)에서 누른 것.
+    fun homeOf(device: PairedDevice) = device.tailscaleHost?.takeIf { it.isNotBlank() } ?: device.macAddress
+
+    /** 주 연결이 아닌 [device] 에 지금 다시 연결한다. 다시 등록해야 하는 Mac 은 주 연결이 걸어 등록을 요청한다. */
+    fun reconnectOther(device: PairedDevice) {
+        val link = TerminalHub.links?.links?.value?.get(device.fingerprint.uppercase())
+        if (link == null || link.phase.value == MacLinks.Phase.REFUSED) {
+            onSelectedConnectionHostChange(homeOf(device))
+            openTerminalWorkspace(device, homeOf(device))
+        } else {
+            TerminalHub.links?.retry(device.fingerprint)
+        }
+    }
+
+    /*
+     * 기기 변경에서 Mac 을 골랐을 때
+     *
+     * 변경 전 정책 - 주 연결을 그 Mac 으로 바꾸고 워크스페이스를 그 Mac 의 목록으로 갈아 끼웠다.
+     * 변경 후 정책 - 워크스페이스를 그 Mac 의 섹션으로 옮긴다. 이미 연결돼 있으므로 주 연결은 그대로다. 끊겨 있으면 다시
+     *   연결해 본다.
+     * 변경 이유 - 모든 Mac 이 한 목록에 있어, 바꾸는 대신 찾아가면 된다.
+     * 영향 범위 - 기기 변경 시트의 행과 기기 관리의 터미널 단추. 화면 연결 단추는 전처럼 주 연결이 그 Mac 으로 간다.
+     */
+    fun goToMac(device: PairedDevice) {
+        onShowMac(device.fingerprint)
+        val main = TerminalHub.links?.main?.value
+        if (main == null || main.equals(device.fingerprint, ignoreCase = true)) {
+            // Only routes there when it is connected.
+            openTerminalWorkspace(device, homeOf(device))
+            return
+        }
+        val phase = TerminalHub.links?.links?.value?.get(device.fingerprint.uppercase())?.phase?.value
+        if (phase == null || phase == MacLinks.Phase.UNREACHABLE || phase == MacLinks.Phase.REFUSED) reconnectOther(device)
+        onOpenTerminalWorkspace()
+    }
+
+    // 섹션 제목(ConnectionStrip)에서 누른 것.
     LaunchedEffect(workspaceRequest) {
-        val request = workspaceRequest ?: return@LaunchedEffect
+        val pressed = workspaceRequest ?: return@LaunchedEffect
         onWorkspaceRequestHandled()
+        val request = pressed.kind
+        val other = pressed.mac?.let { mac -> devices.firstOrNull { it.fingerprint.equals(mac, ignoreCase = true) } }
+        if (other != null && request != WorkspaceRequest.SWITCH) {
+            when (request) {
+                WorkspaceRequest.SCREEN -> {
+                    // The address this Mac answers at now, which may not be the first one saved.
+                    val link = TerminalHub.links?.links?.value?.get(other.fingerprint.uppercase())
+                    val at = link?.repository?.activeFileTransferClient()?.endpoint
+                    connectScreen(at?.host ?: homeOf(other), at?.port ?: other.port, other.fingerprint)
+                }
+                WorkspaceRequest.RECONNECT -> reconnectOther(other)
+                WorkspaceRequest.WAKE -> wakeMac(other) { reconnectOther(other) }
+                else -> {
+                    focusedDeviceFingerprint = other.fingerprint
+                    onShowDeviceListChange(true)
+                }
+            }
+            return@LaunchedEffect
+        }
         if (request == WorkspaceRequest.SWITCH) {
             onShowDeviceSwitcherChange(true)
             return@LaunchedEffect
@@ -3424,7 +3507,10 @@ fun MainContent(
             attachedFingerprint = TerminalHub.repository.state.value.hostFingerprint,
             lastConnectedFingerprint = lastConnectedFingerprint,
         )
-        val device = devices.firstOrNull { it.fingerprint.equals(fingerprint, ignoreCase = true) }
+        // The section pressed is the main connection's; a Mac whose registration failed falls back to the one before.
+        val claimed = TerminalHub.links?.main?.value
+        val device = devices.firstOrNull { it.fingerprint.equals(claimed, ignoreCase = true) }
+            ?: devices.firstOrNull { it.fingerprint.equals(fingerprint, ignoreCase = true) }
         if (device == null) {
             // No record to act on (it was being added by hand): manage what there is.
             onShowDeviceListChange(true)
@@ -3456,8 +3542,13 @@ fun MainContent(
      *   이미 진행 중이면 겹쳐 걸지 않고 그 결과를 기다린다. 페어링이 지워진 Mac이거나 연결에
      *   실패하면 알리고 요청을 버린다. 세션 선택은 TerminalWorkspaceScreen이 한다.
      * 변경 이유 - 알림을 누르면 앱 상태와 관계없이 해당 세션까지 바로 열려야 한다.
-     * 영향 범위 - 알림 탭 처리만. 다른 Mac에 붙어 있었다면 그 연결은 알림의 Mac으로 바뀐다
-     *   (연결은 한 번에 한 Mac). fingerprint 없는 예전 알림은 지금(또는 마지막) Mac에서 연다.
+     * 영향 범위 - 알림 탭 처리만. fingerprint 없는 예전 알림은 지금(또는 마지막) Mac에서 연다.
+     *
+     * 변경 전 정책(2) - 주 연결이 다른 Mac에 붙어 있으면 알림의 Mac으로 바꿨다.
+     * 변경 후 정책(2) - 주 연결은 그대로 두고 알림의 Mac에 있는 보조 연결로 연다. 그 연결이 끊겨 있으면 다시 걸고,
+     *   끝내 붙지 못하면 알리고 요청을 버린다. 주 연결이 아직 아무 데도 없을 때는 전처럼 그 Mac에 건다.
+     * 변경 이유(2) - 모든 Mac에 이미 연결돼 있어 바꿀 필요가 없고, 보던 Mac 화면도 끊기지 않는다.
+     * 영향 범위(2) - 주 연결이 아닌 Mac의 알림과 앱 안 팝업.
      */
     LaunchedEffect(sessionOpenRequest) {
         val request = sessionOpenRequest ?: return@LaunchedEffect
@@ -3466,6 +3557,24 @@ fun MainContent(
         val hub = TerminalHub.repository.state.value
         if (isConnected && hub.attached && request.isFor(hub.hostFingerprint)) {
             onOpenTerminalWorkspace()
+            return@LaunchedEffect
+        }
+        val dialing = connectionState == ConnectionState.CONNECTING ||
+            ConnectionGuard.connecting.get() ||
+            reconnectJob?.isActive == true ||
+            ConnectionGuard.reconnectJob.get()?.isActive == true
+        val link = request.macFingerprint?.let { TerminalHub.links?.links?.value?.get(it.uppercase()) }
+        if (link != null && (isConnected || dialing)) {
+            onOpenTerminalWorkspace()
+            TerminalHub.links?.retry(link.fingerprint)
+            val settled = withTimeoutOrNull(OTHER_MAC_WAIT_MS) {
+                link.phase.first { it != MacLinks.Phase.CONNECTING && it != MacLinks.Phase.CLOSED }
+            }
+            // Connected: the workspace opens the session once that Mac's list is in, and finishes the request.
+            if (settled != MacLinks.Phase.CONNECTED) {
+                SessionOpenRequests.finish(request)
+                if (!request.silent) Toast.makeText(context, R.string.session_open_unreachable, Toast.LENGTH_LONG).show()
+            }
             return@LaunchedEffect
         }
         val device = request.macFingerprint
@@ -3483,10 +3592,6 @@ fun MainContent(
             if (backgroundForTerminal) reconnectLastMac()
             return@LaunchedEffect
         }
-        val dialing = connectionState == ConnectionState.CONNECTING ||
-            ConnectionGuard.connecting.get() ||
-            reconnectJob?.isActive == true ||
-            ConnectionGuard.reconnectJob.get()?.isActive == true
         if (!dialing) {
             val host = device.tailscaleHost ?: device.macAddress
             onSelectedConnectionHostChange(host)
@@ -3532,11 +3637,12 @@ fun MainContent(
         DeviceSwitcherSheet(
             devices = devices,
             connectedHost = client?.endpoint?.host?.takeIf { isConnected },
+            connectedMacs = TerminalHub.links?.links?.collectAsState()?.value.orEmpty()
+                .filter { (mac, link) -> key(mac) { link.phase.collectAsState().value } == MacLinks.Phase.CONNECTED }
+                .keys,
             onSwitch = { device ->
                 onShowDeviceSwitcherChange(false)
-                val host = device.tailscaleHost?.takeIf { it.isNotBlank() } ?: device.macAddress
-                onSelectedConnectionHostChange(host)
-                openTerminalWorkspace(device, host)
+                goToMac(device)
             },
             onConnectDevice = { device, host ->
                 onShowDeviceSwitcherChange(false)
@@ -3603,10 +3709,8 @@ fun MainContent(
                 onOpenTerminal = { device ->
                     // Terminal-only path: no video bootstrap, the workspace is the
                     // session rather than a screen view.
-                    val host = device.tailscaleHost ?: device.macAddress
-                    onSelectedConnectionHostChange(host)
                     onShowDeviceListChange(false)
-                    openTerminalWorkspace(device, host)
+                    goToMac(device)
                 },
                 onAliasChange = onAliasChange,
                 onEndpointChange = { device, host, tailscaleHost, port ->
@@ -4511,7 +4615,7 @@ private fun HomeDeviceRow(
 }
 
 /**
- * 워크스페이스에서 여는 기기 변경 시트. 행을 누르면 그 Mac 의 워크스페이스로 바꾸고, 재생 단추는 화면 연결,
+ * 워크스페이스에서 여는 기기 변경 시트. 행을 누르면 그 Mac 의 섹션으로 가고, 재생 단추는 화면 연결,
  * 길게 누르면 기기 관리를 연다. 맨 아래에 기기 추가(QR 스캔)가 있다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -4519,6 +4623,8 @@ private fun HomeDeviceRow(
 internal fun DeviceSwitcherSheet(
     devices: List<PairedDevice>,
     connectedHost: String?,
+    /** Upper-case fingerprints of the Macs connected besides the main one (MacLinks). */
+    connectedMacs: Set<String> = emptySet(),
     onSwitch: (PairedDevice) -> Unit,
     onConnectDevice: (PairedDevice, String) -> Unit,
     onManageDevice: (PairedDevice) -> Unit,
@@ -4531,6 +4637,7 @@ internal fun DeviceSwitcherSheet(
         DeviceSwitcherContent(
             devices = devices,
             connectedHost = connectedHost,
+            connectedMacs = connectedMacs,
             onSwitch = onSwitch,
             onConnectDevice = onConnectDevice,
             onManageDevice = onManageDevice,
@@ -4543,6 +4650,7 @@ internal fun DeviceSwitcherSheet(
 internal fun DeviceSwitcherContent(
     devices: List<PairedDevice>,
     connectedHost: String?,
+    connectedMacs: Set<String> = emptySet(),
     onSwitch: (PairedDevice) -> Unit,
     onConnectDevice: (PairedDevice, String) -> Unit,
     onManageDevice: (PairedDevice) -> Unit,
@@ -4570,7 +4678,7 @@ internal fun DeviceSwitcherContent(
             devices.forEach { device ->
                 HomeDeviceRow(
                     device = device,
-                    connectedHost = connectedHost,
+                    connectedHost = if (device.fingerprint.uppercase() in connectedMacs) device.macAddress else connectedHost,
                     onConnectDevice = onConnectDevice,
                     onOpenTerminal = onSwitch,
                     onOpen = { onSwitch(device) },
@@ -6160,6 +6268,8 @@ private val SCROLL_SLIDER_KNOB_WIDTH = 30.dp
 private val SCROLL_SLIDER_KNOB_HEIGHT = 16.dp
 /** 매직 패킷을 보낸 뒤 Mac 이 잠에서 깨어 네트워크가 붙을 때까지 기다리는 시간. */
 private const val WAKE_RECONNECT_DELAY_MS = 8_000L
+/** 알림을 누른 Mac 의 보조 연결이 붙기를 기다리는 시간. 주소 하나가 응답하지 않는 데 10초쯤 걸린다. */
+private const val OTHER_MAC_WAIT_MS = 25_000L
 
 /** Number of tick marks fanning out from the cap's centre. */
 private const val SCROLL_SLIDER_TICK_COUNT = 9

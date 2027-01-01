@@ -41,6 +41,9 @@ import com.getbeamlink.model.PairedDevice
 /** 얇은 연결 줄에서 누른 것. 연결을 맡은 화면(MainContent)이 처리한다. */
 enum class WorkspaceRequest { SCREEN, RECONNECT, WAKE, SWITCH, MANAGE }
 
+/** [kind] pressed on the strip of [mac] (fingerprint), or of the Mac of the main connection when null. */
+class MacRequest(val kind: WorkspaceRequest, val mac: String? = null)
+
 /**
  * 워크스페이스가 지금 보여 주는 Mac 의 지문. 붙어 있으면 붙은 Mac, 아니면 걸고 있거나 다시 걸 Mac,
  * 아직 아무 데도 걸지 않았으면 마지막에 쓴 Mac 이다.
@@ -63,8 +66,8 @@ fun currentMacFingerprint(
  * 영향 범위 - 연결 줄의 이름·상태·주소 부분. 화면 연결·재연결·깨우기 단추는 그대로다.
  */
 /**
- * 워크스페이스 상단 막대 바로 밑의 얇은 연결 줄: 지금 Mac, 연결 상태, 주소. 누르면 기기 변경 시트, 길게 누르면
- * 기기 관리를 연다. 붙어 있으면 화면 연결 단추, 끊겼으면 재연결(깨우기 주소를 아는 Mac 은 깨우기도)을 둔다.
+ * 워크스페이스에서 Mac 한 대의 섹션 제목이 되는 얇은 연결 줄: 이름, 연결 상태, 주소. 누르면 기기 변경 시트, 길게
+ * 누르면 기기 관리를 연다. 붙어 있으면 화면 연결 단추, 끊겼으면 재연결(깨우기 주소를 아는 Mac 은 깨우기도)을 둔다.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

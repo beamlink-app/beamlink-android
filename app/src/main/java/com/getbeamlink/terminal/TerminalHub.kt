@@ -36,7 +36,12 @@ object TerminalHub {
             links = MacLinks(
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
                 devices = { DeviceStorage(app).getDevices() },
-                newRepository = { TerminalRepository(notifications = notifications).also { announce(app, it) } },
+                newRepository = {
+                    TerminalRepository(notifications = notifications).also { fresh ->
+                        announce(app, fresh)
+                        leaving?.takeIf { known -> known.hostFingerprint.equals(it, ignoreCase = true) }?.let(fresh::seed)
+                    }
+                },
                 awaitReleased = { mac ->
                     while (mainLinkHolds(mac)) delay(RELEASE_POLL_MS)
                     delay(RELEASE_SETTLE_MS)
@@ -46,6 +51,22 @@ object TerminalHub {
         }
         // Every time: a language change recreates the activity, and the channel names follow it.
         notifications?.ensureChannels()
+    }
+
+    /** What the main connection knew of the Mac it is leaving, for the extra link that takes that Mac over. */
+    private var leaving: TerminalRepository.HubState? = null
+
+    /**
+     * The main connection is about to dial [fingerprint]: its extra link steps aside, and both Macs keep showing
+     * the sessions known so far while the connections change places.
+     */
+    fun claimMain(fingerprint: String) {
+        val taken = links?.links?.value?.get(fingerprint.uppercase())?.repository?.state?.value
+        leaving = repository.state.value
+        repository.prepareFor(fingerprint)
+        taken?.let(repository::seed)
+        links?.claimPrimary(fingerprint)
+        leaving = null
     }
 
     /** Each Mac connection hands that Mac this phone's push handle and key, and reads back that

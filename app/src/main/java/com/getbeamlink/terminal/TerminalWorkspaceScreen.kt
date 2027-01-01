@@ -202,8 +202,57 @@ private val StatusBlockedColor = Color(0xFFE5534B)
 private val StatusWorkingColor = Color(0xFF4DA3FF)
 private val StatusIdleColor = Color(0xFF7A8794)
 
+/** 워크스페이스 목록의 한 섹션이 되는 Mac. */
+class WorkspaceMac(
+    /** Certificate fingerprint; null only when it is not known before the connection attaches. */
+    val fingerprint: String?,
+    val name: String,
+    /** Null while there is no connection to this Mac to ask (not registered to the end). */
+    val repository: TerminalRepository?,
+    /** False for a Mac that cannot be reached: its last list may be long out of date. */
+    val showsSessions: Boolean = true,
+    /** 섹션 제목: 이름, 연결 상태, 화면 연결·재연결 단추(ConnectionStrip). */
+    val strip: @Composable () -> Unit = {},
+)
+
+/** 기기 변경에서 고른 Mac 의 섹션으로 가 달라는 요청. 같은 Mac 을 또 골라도 새 요청이다. */
+class ShowMacRequest(val fingerprint: String)
+
+/** A [WorkspaceMac] with its state as drawn now. */
+private class MacHub(val mac: WorkspaceMac, val state: TerminalRepository.HubState) {
+    /** Session ids are per Mac: everything kept about a session goes with this. */
+    val key: String = (mac.fingerprint ?: state.hostFingerprint).orEmpty().uppercase()
+
+    /** Only for a hub with sessions on screen: those came from it. */
+    val repository: TerminalRepository get() = checkNotNull(mac.repository)
+}
+
+/** One session and the Mac it runs on. */
+private class MacSession(val hub: MacHub, val info: TerminalInfo)
+
+@Composable
+private fun collectHubs(macs: List<WorkspaceMac>): List<MacHub> = macs.map { mac ->
+    key(mac.fingerprint, mac.repository) {
+        MacHub(mac, mac.repository?.state?.collectAsState()?.value ?: remember { TerminalRepository.HubState() })
+    }
+}.distinctBy { it.key }
+
+/*
+ * 머신별 섹션
+ *
+ * 변경 전 정책 - 목록은 지금 연결한 Mac 한 대의 것이었다. 연결 줄은 상단 막대 밑에 고정돼 있었고, 다른 Mac 의 터미널을
+ *   보거나 열려면 기기 변경으로 연결을 바꿔야 했다.
+ * 변경 후 정책 - 등록한 Mac 마다 섹션 하나를 기기 목록 순서로 이어 놓는다. 섹션 제목이 그 Mac 의 연결 줄이고, 그 섹션을
+ *   내려 보는 동안 위에 붙어 있다. 다른 Mac 의 터미널은 주 연결을 바꾸지 않고 그 Mac 의 보조 연결로 연다([MacLinks]).
+ *   이어하기와 입력 필요는 모든 Mac 에서 모아 맨 위에 둔다. 상단 + 는 기기 변경에서 고르거나 마지막에 터미널을 연
+ *   Mac 에 만든다. 닿지 않는 Mac 은 제목만 보인다.
+ * 변경 이유 - 여러 Mac 의 터미널을 한 화면에서 스크롤로 확인한다.
+ * 영향 범위 - 워크스페이스 목록과, 세션 화면이 쓰는 저장소. 프로젝트 카드와 세션 줄의 모양과 동작은 그대로다. 등록한
+ *   Mac 이 한 대면 섹션도 하나다.
+ */
 @Composable
 fun TerminalWorkspaceScreen(
+    /** The main connection's. */
     repository: TerminalRepository,
     downloadCoordinator: SharedFileDownloadCoordinator,
     /** A notification tap to open once this Mac's list is in (SessionOpenRequests). */
@@ -223,12 +272,18 @@ fun TerminalWorkspaceScreen(
     onOpenDevices: () -> Unit = {},
     /** 목록 상단 막대의 설정 단추. */
     onOpenSettings: () -> Unit = {},
-    /** 목록 상단 막대 바로 밑에 붙는 얇은 연결 줄. 목록을 내려도 그 자리에 있다. */
-    connectionStrip: @Composable () -> Unit = {},
+    /** 섹션이 될 Mac 들. 비어 있으면 [repository] 하나만 보인다. */
+    macs: List<WorkspaceMac> = emptyList(),
+    /** 이 Mac 의 섹션으로 간다. 갔으면 [onMacShown]. */
+    showMac: ShowMacRequest? = null,
+    onMacShown: () -> Unit = {},
+    /** 주 연결이 아닌 Mac 에 지금 다시 연결해 본다. */
+    onReconnectMac: (fingerprint: String) -> Unit = {},
     /** 목록이 보일 때의 시스템 뒤로 가기. 세션 화면의 뒤로 가기는 목록으로 온다. */
     onBack: () -> Unit,
 ) {
-    val hubState by repository.state.collectAsState()
+    val hubs = collectHubs(macs.ifEmpty { listOf(WorkspaceMac(null, "", repository)) })
+    val main = hubs.firstOrNull { it.mac.repository === repository } ?: hubs.first()
     /*
      * 변경 전 정책 - 열려 있던 세션 id를 일반 remember로만 들고 있어, 백그라운드에서 앱
      *   프로세스가 정리된 뒤 복원되면 세션 화면 대신 허브로 돌아갔다.
@@ -238,6 +293,23 @@ fun TerminalWorkspaceScreen(
      * 영향 범위 - 워크스페이스 화면의 선택 세션 복원만. 목록에 없는 id면 허브가 보인다.
      */
     var selectedId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    /** The Mac (MacHub.key) [selectedId] is on. */
+    var selectedMac by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    /** Chosen in the device switcher, or the one a session was last opened on: the + of the top bar is for it. */
+    var currentMac by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val openSession: (MacHub, String) -> Unit = { hub, id ->
+        selectedMac = hub.key
+        currentMac = hub.key
+        selectedId = id
+    }
+    // The same id on another Mac is another session: without its Mac nothing is open.
+    val selectedHub = if (selectedMac == null) main else hubs.firstOrNull { it.key == selectedMac }
+    LaunchedEffect(showMac) {
+        val asked = showMac ?: return@LaunchedEffect
+        currentMac = asked.fingerprint.uppercase()
+        // The list scrolls there once it is on screen.
+        selectedId = null
+    }
     var showSwitcher by remember { mutableStateOf(false) }
     var closingTab by remember { mutableStateOf<TerminalInfo?>(null) }
     // 허브에서 접어 둔 프로젝트는 폰에만 저장한다(WorkspaceProjects.kt).
@@ -257,11 +329,13 @@ fun TerminalWorkspaceScreen(
     val requestScope = rememberCoroutineScope()
     // One list read per tap and connection: a read that keeps failing must not loop.
     var listReadFor by remember { mutableStateOf<Pair<Long, Long>?>(null) }
-    LaunchedEffect(openRequest, hubState) {
+    val requestHub = openRequest?.macFingerprint?.let { mac -> hubs.firstOrNull { it.key == mac.uppercase() } } ?: main
+    val requestState = requestHub.state
+    LaunchedEffect(openRequest, requestState) {
         val request = openRequest ?: return@LaunchedEffect
-        when (request.outcome(hubState)) {
+        when (request.outcome(requestState)) {
             SessionOpenRequest.Outcome.OPEN -> {
-                selectedId = request.terminalId
+                openSession(requestHub, request.terminalId)
                 showSwitcher = false
                 SessionOpenRequests.finish(request)
             }
@@ -272,10 +346,10 @@ fun TerminalWorkspaceScreen(
             }
             // Not inside this effect: every hub change restarts it and would cancel the read.
             SessionOpenRequest.Outcome.REFRESH -> {
-                val key = request.id to hubState.transportEpoch
-                if (!hubState.loading && listReadFor != key) {
+                val key = request.id to requestState.transportEpoch
+                if (!requestState.loading && listReadFor != key) {
                     listReadFor = key
-                    requestScope.launch { repository.refreshTerminals() }
+                    requestScope.launch { requestHub.repository.refreshTerminals() }
                 }
             }
             SessionOpenRequest.Outcome.SETTLING -> {
@@ -292,9 +366,10 @@ fun TerminalWorkspaceScreen(
     // app start reopens it (LastTerminalStore). Only while attached: a failed
     // reconnect must not overwrite the session it is still trying to restore,
     // and a pending restore/tap must not be replaced by the hub first.
-    LaunchedEffect(selectedId, hubState.hostFingerprint, hubState.attached, openRequest) {
-        val mac = hubState.hostFingerprint ?: return@LaunchedEffect
-        if (!hubState.attached) return@LaunchedEffect
+    val savedState = (if (selectedId != null) selectedHub else main)?.state
+    LaunchedEffect(selectedId, savedState?.hostFingerprint, savedState?.attached, openRequest) {
+        val mac = savedState?.hostFingerprint ?: return@LaunchedEffect
+        if (!savedState.attached) return@LaunchedEffect
         if (selectedId == null && openRequest != null) return@LaunchedEffect
         LastTerminalStore.save(hubContext, mac, selectedId)
     }
@@ -319,17 +394,18 @@ fun TerminalWorkspaceScreen(
     BackHandler(enabled = selectedId != null) { selectedId = null }
     BackHandler(enabled = selectedId == null) { onBack() }
 
-    val selected = selectedId?.let { id -> hubState.terminals.firstOrNull { it.id == id } }
-    // 이 Mac 에서 최근에 연 세션(이어하기 카드). 이 Mac 의 목록에 있는 세션을 볼 때만 적는다.
-    var recentIds by remember(hubState.hostFingerprint) {
-        mutableStateOf(hubState.hostFingerprint?.let { RecentTerminalStore.load(hubContext, it) }.orEmpty())
+    val selected = selectedId?.let { id -> selectedHub?.state?.terminals?.firstOrNull { it.id == id } }
+    // 모든 Mac 에서 최근에 연 세션(이어하기 카드). 그 Mac 의 목록에 있는 세션을 볼 때만 적는다.
+    val macKeys = hubs.map { it.key }.filter { it.isNotEmpty() }
+    var recentIds by remember(macKeys) { mutableStateOf(RecentTerminalStore.loadAll(hubContext, macKeys)) }
+    LaunchedEffect(selected?.id, selectedHub?.key) {
+        val mac = selectedHub?.key?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
+        RecentTerminalStore.opened(hubContext, mac, selected?.id ?: return@LaunchedEffect)
+        recentIds = RecentTerminalStore.loadAll(hubContext, macKeys)
     }
-    LaunchedEffect(selected?.id, hubState.hostFingerprint) {
-        val mac = hubState.hostFingerprint ?: return@LaunchedEffect
-        recentIds = RecentTerminalStore.opened(hubContext, mac, selected?.id ?: return@LaunchedEffect)
-    }
-    val sessionGroup = remember(selectedId, hubState.terminals, hubState.workspaceMeta) {
-        selectedId?.let { id -> sessionGroupOf(id, groupByProject(hubState.terminals, hubState.workspaceMeta)) }
+    val selectedState = selectedHub?.state
+    val sessionGroup = remember(selectedId, selectedState?.terminals, selectedState?.workspaceMeta) {
+        selectedId?.let { id -> selectedState?.let { sessionGroupOf(id, groupByProject(it.terminals, it.workspaceMeta)) } }
     }
     // 허브 ↔ 세션은 워크스페이스 안의 페이지 전환이다. 세션의 TerminalView는
     // 일반 View라 좌우 슬라이드 이동이 안전하다.
@@ -344,8 +420,12 @@ fun TerminalWorkspaceScreen(
     ) { view ->
         when (view) {
             "session" -> selected?.let { sel ->
+                val onMain = selectedHub === main
+                val sessions = selectedHub!!.repository
+                // Another connection to this Mac is another repository: start the screen over on it.
+                key(sessions) {
                 TerminalSessionScreen(
-                    repository = repository,
+                    repository = sessions,
                     downloadCoordinator = downloadCoordinator,
                     terminal = sel,
                     customKeys = customKeys,
@@ -354,7 +434,7 @@ fun TerminalWorkspaceScreen(
                     onFontSizeChange = onFontSizeChange,
                     onBack = { selectedId = null },
                     onOpenSwitcher = { showSwitcher = true },
-                    onReconnectDevice = onReconnectDevice,
+                    onReconnectDevice = { if (onMain) onReconnectDevice() else onReconnectMac(selectedHub.key) },
                     tabs = sessionGroup?.terminals.orEmpty(),
                     projectPath = sessionGroup?.projectPath,
                     projectName = sessionGroup?.projectName,
@@ -363,10 +443,10 @@ fun TerminalWorkspaceScreen(
                         // Same folder as the group (a session outside projects: its own cwd).
                         val cwd = sessionGroup?.folderPath ?: sel.cwd
                         requestScope.launch {
-                            runCatching { repository.createTerminal(cwd, null, null, sel.cols, sel.rows) }
+                            runCatching { sessions.createTerminal(cwd, null, null, sel.cols, sel.rows) }
                                 .onSuccess { info -> info?.let { selectedId = it.id } }
                                 .onFailure { error ->
-                                    repository.markError(
+                                    sessions.markError(
                                         hubContext.getString(R.string.session_tab_open_failed, error.message ?: error.javaClass.simpleName),
                                     )
                                 }
@@ -374,28 +454,32 @@ fun TerminalWorkspaceScreen(
                     },
                     onCloseTab = { info -> closingTab = info },
                 )
+                }
             }
             else -> {
                 TerminalHubScreen(
                     repository = repository,
-                    state = hubState,
-                    recents = recentIds.mapNotNull { id -> hubState.terminals.firstOrNull { it.id == id } },
+                    hubs = hubs,
+                    main = main,
+                    currentMac = currentMac,
+                    recents = recentIds.mapNotNull { (mac, id) ->
+                        val hub = hubs.firstOrNull { it.key == mac && it.mac.showsSessions }
+                        hub?.state?.terminals?.firstOrNull { it.id == id }?.let { MacSession(hub, it) }
+                    },
+                    showMac = showMac,
+                    onMacShown = onMacShown,
                     hubListState = hubListState,
                     collapsedProjects = collapsedProjects,
-                    onToggleProject = { path ->
-                        collapsedProjects = if (path in collapsedProjects) collapsedProjects - path else collapsedProjects + path
+                    onToggleProject = { mac, path ->
+                        val own = collapseKey(mac, path)
+                        collapsedProjects = if (isCollapsed(collapsedProjects, mac, path)) collapsedProjects - path - own else collapsedProjects + own
                     },
                     isTransportAlive = isTransportAlive,
                     onReconnectDevice = onReconnectDevice,
-                    onSelect = { selectedId = it },
-                    onOpened = { selectedId = it },
-                    onOpenDevices = {
-                        // A session of this Mac must not reopen by id on the Mac chosen next.
-                        selectedId = null
-                        onOpenDevices()
-                    },
+                    onReconnectMac = onReconnectMac,
+                    onOpen = openSession,
+                    onOpenDevices = onOpenDevices,
                     onOpenSettings = onOpenSettings,
-                    connectionStrip = connectionStrip,
                 )
             }
         }
@@ -426,10 +510,11 @@ fun TerminalWorkspaceScreen(
                         // Move off the tab first: the list drops it as soon as the close lands,
                         // and the screen must not flash the hub in between.
                         if (selectedId == info.id) selectedId = neighbour?.id
+                        val sessions = selectedHub?.mac?.repository ?: return@Button
                         requestScope.launch {
-                            runCatching { repository.closeTerminal(info.id) }
+                            runCatching { sessions.closeTerminal(info.id) }
                                 .onFailure { error ->
-                                    repository.markError(
+                                    sessions.markError(
                                         hubContext.getString(R.string.session_end_failed, error.message ?: error.javaClass.simpleName),
                                     )
                                 }
@@ -441,10 +526,10 @@ fun TerminalWorkspaceScreen(
         )
     }
 
-    if (showSwitcher) {
+    if (showSwitcher && selectedState != null) {
         TerminalSwitcherSheet(
-            terminals = hubState.terminals,
-            meta = hubState.workspaceMeta,
+            terminals = selectedState.terminals,
+            meta = selectedState.workspaceMeta,
             currentId = selectedId,
             onDismiss = { showSwitcher = false },
             onSelect = { id ->
@@ -457,33 +542,109 @@ fun TerminalWorkspaceScreen(
 
 // MARK: - Hub (guide §24, §30, §36)
 
+/** One line of a Mac's section under its title. */
+private sealed interface SectionRow {
+    /** Unique within its Mac. */
+    val key: String
+
+    class Project(val section: ProjectSection) : SectionRow {
+        override val key get() = "p-${section.project.path}"
+    }
+
+    data object AddProject : SectionRow {
+        override val key get() = "add-project"
+    }
+
+    class OthersTitle(val count: Int, val only: Boolean) : SectionRow {
+        override val key get() = "section-others"
+    }
+
+    class Other(val info: TerminalInfo) : SectionRow {
+        override val key get() = "o-${info.id}"
+    }
+
+    data object Empty : SectionRow {
+        override val key get() = "empty"
+    }
+}
+
+/**
+ * 프로젝트 → 워크트리 → 세션(Mac 워크스페이스와 같은 구성, WorkspaceProjects.kt). 섹션 안에서는 상태
+ * 우선(blocked > working > idle) 정렬.
+ */
+private fun sectionRows(hub: MacHub, isMain: Boolean): List<SectionRow> {
+    if (hub.mac.repository == null || !hub.mac.showsSessions) return emptyList()
+    val grouping = groupByProject(hub.state.terminals, hub.state.workspaceMeta)
+    return buildList {
+        grouping.projects.forEach { add(SectionRow.Project(it)) }
+        // Another Mac has nothing to add to before its first connection.
+        if (isMain || hub.state.attached || hub.state.terminals.isNotEmpty()) add(SectionRow.AddProject)
+        if (grouping.others.isNotEmpty()) {
+            add(SectionRow.OthersTitle(grouping.others.size, only = grouping.projects.isEmpty()))
+            grouping.others.forEach { add(SectionRow.Other(it)) }
+        }
+        if (hub.state.attached && hub.state.terminals.isEmpty() && grouping.projects.isEmpty()) add(SectionRow.Empty)
+    }
+}
+
+/** Two Macs can hold a project at the same path; each folds on its own. */
+private fun collapseKey(mac: String, path: String) = "$mac|$path"
+
+/** A bare path was saved before the list showed several Macs, and still counts. */
+private fun isCollapsed(collapsed: Set<String>, mac: String, path: String) =
+    path in collapsed || collapseKey(mac, path) in collapsed
+
+/** List items a section has besides its rows: the title, and a gap on each side of the rows. */
+private const val SECTION_FRAME_ITEMS = 3
+
+/** The list runs to the screen's edges for the section titles; everything else keeps this distance. */
+private val HubGutter = Modifier.padding(horizontal = 4.dp)
+
+/** 이어하기에 보일 세션: 새것부터 [RESUME_COUNT] 개. Mac 마다 마지막에 쓰던 것 하나는 꼭 들어간다. */
+private fun pickResume(recents: List<MacSession>): List<MacSession> {
+    val latestOfEach = recents.distinctBy { it.hub.key }
+    val picked = (latestOfEach + (recents - latestOfEach.toSet())).take(maxOf(RESUME_COUNT, latestOfEach.size))
+    return recents.filter { it in picked }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TerminalHubScreen(
+    /** The main connection's, like [main]. */
     repository: TerminalRepository,
-    state: TerminalRepository.HubState,
-    /** 최근에 쓰던 세션(새것부터). 이어하기 카드가 앞의 몇 개를 보인다. */
-    recents: List<TerminalInfo>,
+    hubs: List<MacHub>,
+    main: MacHub,
+    /** The Mac (MacHub.key) the + of the top bar is for; the main one while null. */
+    currentMac: String?,
+    /** 모든 Mac 에서 최근에 쓰던 세션(새것부터). 이어하기 카드가 앞의 몇 개를 보인다. */
+    recents: List<MacSession>,
+    showMac: ShowMacRequest?,
+    onMacShown: () -> Unit,
     /** AnimatedContent 밖에서 들어와 세션 왕복에도 유지되는 목록 스크롤 상태. */
     hubListState: LazyListState,
     collapsedProjects: Set<String>,
-    onToggleProject: (String) -> Unit,
+    onToggleProject: (mac: String, path: String) -> Unit,
     isTransportAlive: Boolean,
     onReconnectDevice: () -> Unit,
-    onSelect: (String) -> Unit,
-    onOpened: (String) -> Unit,
+    onReconnectMac: (String) -> Unit,
+    onOpen: (MacHub, String) -> Unit,
     onOpenDevices: () -> Unit,
     onOpenSettings: () -> Unit,
-    connectionStrip: @Composable () -> Unit,
 ) {
+    val state = main.state
     var showCreate by remember { mutableStateOf(false) }
-    var rowActionsFor by remember { mutableStateOf<TerminalInfo?>(null) }
-    var renamingFor by remember { mutableStateOf<TerminalInfo?>(null) }
-    var closingFor by remember { mutableStateOf<TerminalInfo?>(null) }
+    var rowActionsFor by remember { mutableStateOf<MacSession?>(null) }
+    var renamingFor by remember { mutableStateOf<MacSession?>(null) }
+    var closingFor by remember { mutableStateOf<MacSession?>(null) }
     // 프로젝트 추가 다이얼로그(workspace.project.add).
-    var showAddProject by remember { mutableStateOf(false) }
+    var addProjectTo by remember { mutableStateOf<MacHub?>(null) }
     // 프로젝트 목록 제거 확인(workspace.project.remove, 목록에서만 제거).
-    var removeProjectFor by remember { mutableStateOf<WorkspaceProject?>(null) }
+    var removeProjectFor by remember { mutableStateOf<Pair<MacHub, WorkspaceProject>?>(null) }
+    // Where the top bar's + goes: the Mac chosen last, unless only another one can be reached now.
+    val createOn = hubs.firstOrNull { it.key == currentMac && it.state.attached }
+        ?: main.takeIf { it.state.attached }
+        ?: hubs.firstOrNull { it.state.attached }
+        ?: main
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     // ── 당겨서 새로고침 (WON-218) ───────────────────────────────────────────
@@ -503,6 +664,11 @@ private fun TerminalHubScreen(
         scope.launch {
             if (pullRefreshing) return@launch
             pullRefreshing = true
+            // The other Macs answer on their own; the gesture ends with the main one.
+            hubs.filter { it !== main }.forEach { hub ->
+                val others = hub.mac.repository ?: return@forEach
+                if (hub.state.attached) scope.launch { others.refreshTerminals() } else onReconnectMac(hub.key)
+            }
             try {
                 val live = repository.state.value.attached && isTransportAlive
                 if (live) {
@@ -527,13 +693,13 @@ private fun TerminalHubScreen(
      영향 범위 - 허브 상단 + 버튼. 프리셋/커스텀 생성 경로는 롱프레스로 그대로.
     */
     // cwd: 프로젝트/워크트리 헤더의 + 는 그 폴더, 상단 + 는 홈(null)에서 시작한다.
-    val createShellIn: (String?) -> Unit = { cwd ->
+    val createShellIn: (MacHub, String?) -> Unit = { hub, cwd ->
         scope.launch {
             // 이름은 비워 둔다: 실행 중인 셸 이름(zsh 등)이 기본 이름이 된다.
-            runCatching { repository.createTerminal(cwd, null, null, 72, 24) }
-                .onSuccess { info -> info?.let { onOpened(it.id) } }
+            runCatching { hub.repository.createTerminal(cwd, null, null, 72, 24) }
+                .onSuccess { info -> info?.let { onOpen(hub, it.id) } }
                 .onFailure { error ->
-                    repository.markError(
+                    hub.repository.markError(
                         context.getString(R.string.session_create_failed, error.message ?: error.javaClass.simpleName),
                     )
                 }
@@ -547,6 +713,7 @@ private fun TerminalHubScreen(
      * 변경 이유 - 터미널 워크스페이스로 바로 복귀하면 자동으로 새로고침돼야 한다.
      * 영향 범위 - 허브 화면 복귀 시 terminal.list 한 번. 끊긴 연결은 기존 재연결 경로가 맡는다.
      */
+    val allRepositories by rememberUpdatedState(hubs.mapNotNull { it.mac.repository })
     val hubLifecycle = LocalLifecycleOwner.current
     DisposableEffect(hubLifecycle) {
         var paused = false
@@ -554,7 +721,7 @@ private fun TerminalHubScreen(
             if (event == Lifecycle.Event.ON_PAUSE) paused = true
             if (event == Lifecycle.Event.ON_RESUME && paused) {
                 paused = false
-                if (repository.state.value.attached) scope.launch { repository.refreshTerminals() }
+                allRepositories.filter { it.state.value.attached }.forEach { scope.launch { it.refreshTerminals() } }
             }
         }
         hubLifecycle.lifecycle.addObserver(observer)
@@ -612,7 +779,6 @@ private fun TerminalHubScreen(
              * 변경 이유 - 워크스페이스가 앱의 첫 화면이라 돌아갈 곳이 없고, 기기와 설정을 여기서 바로 열어야 한다.
              * 영향 범위 - 목록 화면의 상단 막대만. 세션 화면의 막대와 + 의 동작은 그대로다.
              */
-            Column {
             TopAppBar(
                 title = { BeamLinkAppBarTitle() },
                 actions = {
@@ -659,7 +825,7 @@ private fun TerminalHubScreen(
                         modifier = Modifier
                             .size(40.dp)
                             .combinedClickable(
-                                onClick = { createShellIn(null) },
+                                onClick = { createShellIn(createOn, null) },
                                 // onLongClick = { showCreate = true }, // 보류: 프리셋 생성
                             )
                             .background(
@@ -684,22 +850,45 @@ private fun TerminalHubScreen(
                     }
                 },
             )
-            connectionStrip()
-            }
         },
     ) { padding ->
         // 허브 영역 gutter: 좌우·아래 4dp(피드백, 2026-10-31). 위쪽 여백은 목록 안에 둔다: 밖에 두면 올라가는 카드가
-        // 상단 막대에 닿기 전에 잘려 그 사이로 어두운 띠가 보인다.
-        Column(Modifier.fillMaxSize().padding(padding).padding(start = 4.dp, end = 4.dp, bottom = 4.dp)) {
-            state.lastError?.let {
-                Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                    Text(stringResource(R.string.error_detail, it), Modifier.padding(12.dp), color = StatusBlockedColor, fontSize = 13.sp)
+        // 상단 막대에 닿기 전에 잘려 그 사이로 어두운 띠가 보인다. 좌우는 줄마다 둔다(HubGutter).
+        Column(Modifier.fillMaxSize().padding(padding).padding(bottom = 4.dp)) {
+            hubs.forEach { hub ->
+                val error = hub.state.lastError ?: return@forEach
+                val text = stringResource(R.string.error_detail, error)
+                Card(Modifier.fillMaxWidth().then(HubGutter).padding(vertical = 6.dp)) {
+                    Text(
+                        if (hubs.size > 1) "${hub.mac.name} · $text" else text,
+                        Modifier.padding(12.dp),
+                        color = StatusBlockedColor,
+                        fontSize = 13.sp,
+                    )
                 }
             }
-            // 프로젝트 → 워크트리 → 세션(Mac 워크스페이스와 같은 구성, WorkspaceProjects.kt).
-            // 섹션 안에서는 상태 우선(blocked > working > idle) 정렬.
-            val grouping = remember(state.terminals, state.workspaceMeta) {
-                groupByProject(state.terminals, state.workspaceMeta)
+            val sections = hubs.map { hub ->
+                key(hub.key) {
+                    val shown = hub.state
+                    remember(shown.terminals, shown.workspaceMeta, shown.attached, hub.mac.showsSessions, hub.mac.repository, hub === main) {
+                        sectionRows(hub, isMain = hub === main)
+                    }
+                }
+            }
+            val resume = pickResume(recents.filter { it.info.status != AgentStatus.BLOCKED })
+            val needsInput = hubs.filter { it.mac.showsSessions }.flatMap { hub ->
+                hub.state.terminals.filter { it.status == AgentStatus.BLOCKED }.map { MacSession(hub, it) }
+            }
+            LaunchedEffect(showMac) {
+                val asked = showMac ?: return@LaunchedEffect
+                val at = hubs.indexOfFirst { it.key == asked.fingerprint.uppercase() }
+                if (at >= 0) {
+                    val above = 1 + (if (needsInput.isEmpty()) 0 else 1)
+                    val title = above + sections.take(at).sumOf { it.size + SECTION_FRAME_ITEMS }
+                    // On its own: a finger on the list ends the scroll, and that must not leave the request open.
+                    scope.launch { hubListState.animateScrollToItem(title) }
+                }
+                onMacShown()
             }
             // 당겨서 목록 갱신 / transport가 죽었으면 기기 재연결(WON-218).
             PullToRefreshBox(
@@ -711,25 +900,25 @@ private fun TerminalHubScreen(
                 LazyColumn(
                     state = hubListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     /*
                      * 이어하기 카드
                      *
                      * 변경 전 정책 - 목록은 프로젝트부터 시작해, 쓰던 세션으로 돌아가려면 속한 프로젝트에서 찾아야 했다.
-                     * 변경 후 정책 - 이 Mac 에서 최근에 쓰던 세션을 맨 위 카드에 [RESUME_COUNT] 개까지 새것부터 한 번 더 보인다.
+                     * 변경 후 정책 - 모든 Mac 에서 최근에 쓰던 세션을 맨 위 카드에 새것부터 한 번 더 보인다([pickResume]).
+                     *   Mac 이 여럿이면 줄마다 Mac 이름을 붙인다.
                      *   끝난 세션은 빠지고 그 전에 쓰던 세션이 들어온다. 답을 기다리는 세션은 바로 밑 입력 필요 목록에만 둔다.
                      *   보일 것이 없으면 카드도 없다. 누르기와 길게 누르기는 아래 세션 줄과 같다.
                      * 변경 이유 - 워크스페이스가 첫 화면이라, 하던 일들로 한 번에 돌아갈 수 있어야 한다.
                      * 영향 범위 - 목록 맨 위 한 칸. 프로젝트와 세션의 묶음과 순서는 그대로다.
                      */
-                    val resume = recents.filter { it.status != AgentStatus.BLOCKED }.take(RESUME_COUNT)
                     item(key = "resume") {
-                        Column {
+                        Column(HubGutter) {
                             // Never empty: the list keeps its place by the first visible item, so a card that
                             // arrives above it later would land out of sight.
-                            Spacer(Modifier.height(1.dp))
-                            if (resume.isNotEmpty()) ResumeCard(resume, onSelect) { rowActionsFor = it }
+                            Spacer(Modifier.height(8.dp))
+                            if (resume.isNotEmpty()) ResumeCard(resume, hubs.size > 1, onOpen) { rowActionsFor = it }
                         }
                     }
                     /*
@@ -737,15 +926,14 @@ private fun TerminalHubScreen(
                      *
                      * 변경 전 정책 - 답을 기다리는 세션은 속한 프로젝트 안에서만 앞쪽에 보였다. 접어 둔 프로젝트나 아래쪽
                      *   프로젝트에 있으면 펼치고 내려야 알 수 있었다.
-                     * 변경 후 정책 - 답을 기다리는 세션을 프로젝트와 상관없이 위에 모두 모아 한 번 더 보인다. 최근에 쓰던
-                     *   세션이라도 이어하기가 아니라 여기에 둔다. 없으면 제목도 없다.
+                     * 변경 후 정책 - 답을 기다리는 세션을 Mac 과 프로젝트에 상관없이 위에 모두 모아 한 번 더 보인다. 최근에
+                     *   쓰던 세션이라도 이어하기가 아니라 여기에 둔다. 없으면 제목도 없다.
                      * 변경 이유 - 첫 화면에서 지금 답해야 할 것이 바로 보여야 한다.
                      * 영향 범위 - 이어하기 카드와 프로젝트 사이. 프로젝트 안의 줄과 순서는 그대로다.
                      */
-                    val needsInput = state.terminals.filter { it.status == AgentStatus.BLOCKED }
                     if (needsInput.isNotEmpty()) {
                         item(key = "needs-input") {
-                            NeedsInputCard(needsInput, onSelect) { rowActionsFor = it }
+                            Box(HubGutter) { NeedsInputCard(needsInput, hubs.size > 1, onOpen) { rowActionsFor = it } }
                         }
                     }
                     /*
@@ -757,21 +945,24 @@ private fun TerminalHubScreen(
                      *   요구. 프로젝트 수가 적어 카드 안은 Column으로 충분하다.
                      * 영향 범위 - 허브 목록 레이아웃만. 정렬·그룹 판정·행 동작 불변.
                      */
-                    grouping.projects.forEach { section ->
-                        val path = section.project.path
-                        item(key = "p-$path") {
+                    hubs.forEachIndexed { at, hub ->
+                    stickyHeader(key = "mac-${hub.key}") { hub.mac.strip() }
+                    item(key = "top-${hub.key}") { Spacer(Modifier.height(8.dp)) }
+                    items(sections[at], key = { "${hub.key}-${it.key}" }) { row ->
+                    Box(HubGutter) {
+                    when (row) {
+                        is SectionRow.Project -> {
+                            val path = row.section.project.path
                             ProjectCard(
-                                section = section,
-                                collapsed = path in collapsedProjects,
-                                onToggle = { onToggleProject(path) },
-                                onCreate = { cwd -> createShellIn(cwd) },
-                                onSelect = onSelect,
-                                onRowLongPress = { rowActionsFor = it },
-                                onProjectLongPress = { removeProjectFor = section.project },
+                                section = row.section,
+                                collapsed = isCollapsed(collapsedProjects, hub.key, path),
+                                onToggle = { onToggleProject(hub.key, path) },
+                                onCreate = { cwd -> createShellIn(hub, cwd) },
+                                onSelect = { onOpen(hub, it) },
+                                onRowLongPress = { rowActionsFor = MacSession(hub, it) },
+                                onProjectLongPress = { removeProjectFor = hub to row.section.project },
                             )
                         }
-                    }
-                    item(key = "add-project") {
                         /*
                          * 변경 전 정책 - 프로젝트는 Mac 앱의 폴더 선택기로만 추가했다.
                          * 변경 후 정책 - 폰에서도 프로젝트 경로를 넣어 추가한다
@@ -779,8 +970,8 @@ private fun TerminalHubScreen(
                          *   meta 재발행으로 목록이 스스로 갱신된다).
                          * 변경 이유 - 워크스페이스(폰)에서 프로젝트를 추가하라는 요구.
                          */
-                        TextButton(
-                            onClick = { showAddProject = true },
+                        SectionRow.AddProject -> TextButton(
+                            onClick = { addProjectTo = hub },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 4.dp),
@@ -789,25 +980,18 @@ private fun TerminalHubScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.project_add), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        is SectionRow.OthersTitle -> {
+                            val title = stringResource(if (row.only) R.string.sessions else R.string.sessions_other)
+                            SectionHeader("$title (${row.count})")
+                        }
+                        is SectionRow.Other -> TerminalRow(row.info, indent = HubOtherRowIndent, onSelect = { onOpen(hub, it) }) {
+                            rowActionsFor = MacSession(hub, it)
+                        }
+                        SectionRow.Empty -> Text(stringResource(R.string.sessions_empty), Modifier.padding(16.dp))
                     }
-                    if (grouping.others.isNotEmpty()) {
-                        item(key = "section-others") {
-                            val title = stringResource(
-                                if (grouping.projects.isEmpty()) R.string.sessions else R.string.sessions_other,
-                            )
-                            SectionHeader("$title (${grouping.others.size})")
-                        }
-                        items(grouping.others, key = { "o-${it.id}" }) { row ->
-                            TerminalRow(row, indent = HubOtherRowIndent, onSelect = onSelect) { rowActionsFor = it }
-                        }
                     }
-                    if (state.attached && state.terminals.isEmpty() && grouping.projects.isEmpty()) {
-                        item {
-                            Text(
-                                stringResource(R.string.sessions_empty),
-                                Modifier.padding(16.dp),
-                            )
-                        }
+                    }
+                    item(key = "end-${hub.key}") { Spacer(Modifier.height(8.dp)) }
                     }
                 }
             }
@@ -815,18 +999,18 @@ private fun TerminalHubScreen(
     }
 
     // ── 프로젝트 추가 (workspace.project.add → Mac 등록 → meta 갱신) ──────
-    if (showAddProject) {
+    addProjectTo?.let { hub ->
         AddProjectDialog(
-            repository = repository,
-            terminals = state.terminals,
-            onDismiss = { showAddProject = false },
+            repository = hub.repository,
+            terminals = hub.state.terminals,
+            onDismiss = { addProjectTo = null },
             onAdd = { path ->
-                showAddProject = false
+                addProjectTo = null
                 scope.launch {
                     runCatching {
-                        repository.command("workspace.project.add", JSONObject().put("path", path))
+                        hub.repository.command("workspace.project.add", JSONObject().put("path", path))
                     }.onFailure { error ->
-                        repository.markError(
+                        hub.repository.markError(
                             context.getString(R.string.project_add_failed, error.message ?: error.javaClass.simpleName),
                         )
                     }
@@ -846,7 +1030,7 @@ private fun TerminalHubScreen(
      * 변경 이유 - 터미널 워크스페이스(폰)에서 프로젝트를 제거하라는 요구.
      * 영향 범위 - 허브 프로젝트 카드 롱프레스 경로만. 세션 종료·폴더 삭제는 없다.
      */
-    removeProjectFor?.let { project ->
+    removeProjectFor?.let { (hub, project) ->
         AlertDialog(
             onDismissRequest = { removeProjectFor = null },
             title = { Text(stringResource(R.string.project_remove_title)) },
@@ -859,9 +1043,9 @@ private fun TerminalHubScreen(
                         removeProjectFor = null
                         scope.launch {
                             runCatching {
-                                repository.command("workspace.project.remove", JSONObject().put("path", project.path))
+                                hub.repository.command("workspace.project.remove", JSONObject().put("path", project.path))
                             }.onFailure { error ->
-                                repository.markError(
+                                hub.repository.markError(
                                     context.getString(R.string.project_remove_failed, error.message ?: error.javaClass.simpleName),
                                 )
                             }
@@ -879,12 +1063,12 @@ private fun TerminalHubScreen(
     // ── 세션 롱터치 메뉴: 이름 변경 / 종료 (요청 2·6) ──────────────────────
     // Tap still selects. The long press is the only place these live, so the
     // rows keep their single-action look.
-    rowActionsFor?.let { info ->
+    rowActionsFor?.let { session ->
         AlertDialog(
             onDismissRequest = { rowActionsFor = null },
             title = {
                 Text(
-                    info.displayName,
+                    session.info.displayName,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -892,12 +1076,12 @@ private fun TerminalHubScreen(
             text = {
                 Column {
                     TextButton(
-                        onClick = { renamingFor = info; rowActionsFor = null },
+                        onClick = { renamingFor = session; rowActionsFor = null },
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
                     ) { Text(stringResource(R.string.rename), color = MaterialTheme.colorScheme.onSurface) }
                     TextButton(
-                        onClick = { closingFor = info; rowActionsFor = null },
+                        onClick = { closingFor = session; rowActionsFor = null },
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
                     ) { Text(stringResource(R.string.session_end), color = StatusBlockedColor) }
@@ -907,7 +1091,8 @@ private fun TerminalHubScreen(
         )
     }
 
-    renamingFor?.let { info ->
+    renamingFor?.let { session ->
+        val info = session.info
         var draft by remember(info.id) { mutableStateOf(info.label) }
         val nameFocus = remember(info.id) { FocusRequester() }
 
@@ -927,11 +1112,11 @@ private fun TerminalHubScreen(
             val target = renamingFor
             val name = raw.trim()
             renamingFor = null
-            if (target != null && name.isNotEmpty() && name != target.label) {
+            if (target != null && name.isNotEmpty() && name != target.info.label) {
                 scope.launch {
-                    runCatching { repository.renameTerminal(target.id, name) }
+                    runCatching { target.hub.repository.renameTerminal(target.info.id, name) }
                         .onFailure { error ->
-                            repository.markError(
+                            target.hub.repository.markError(
                                 context.getString(R.string.session_rename_failed, error.message ?: error.javaClass.simpleName),
                             )
                         }
@@ -965,12 +1150,12 @@ private fun TerminalHubScreen(
         )
     }
 
-    closingFor?.let { info ->
+    closingFor?.let { session ->
         AlertDialog(
             onDismissRequest = { closingFor = null },
             title = { Text(stringResource(R.string.session_end_title)) },
             text = {
-                Text(stringResource(R.string.session_end_body, info.displayName))
+                Text(stringResource(R.string.session_end_body, session.info.displayName))
             },
             confirmButton = {
                 Button(
@@ -979,9 +1164,9 @@ private fun TerminalHubScreen(
                         closingFor = null
                         if (target != null) {
                             scope.launch {
-                                runCatching { repository.closeTerminal(target.id) }
+                                runCatching { target.hub.repository.closeTerminal(target.info.id) }
                                     .onFailure { error ->
-                                        repository.markError(
+                                        target.hub.repository.markError(
                                             context.getString(R.string.session_end_failed, error.message ?: error.javaClass.simpleName),
                                         )
                                     }
@@ -1000,10 +1185,10 @@ private fun TerminalHubScreen(
             onCreate = { cwd, command, label ->
                 showCreate = false
                 scope.launch {
-                    runCatching { repository.createTerminal(cwd, command, label, 72, 24) }
-                        .onSuccess { info -> info?.let { onOpened(it.id) } }
+                    runCatching { createOn.repository.createTerminal(cwd, command, label, 72, 24) }
+                        .onSuccess { info -> info?.let { onOpen(createOn, it.id) } }
                         .onFailure { error ->
-                            repository.markError(
+                            createOn.repository.markError(
                                 context.getString(R.string.session_create_failed, error.message ?: error.javaClass.simpleName),
                             )
                         }
@@ -1046,7 +1231,13 @@ private const val RESUME_COUNT = 3
 
 /** 이어하기 카드: 프로젝트 카드와 같은 모양에 최근 세션 줄들. */
 @Composable
-private fun ResumeCard(terminals: List<TerminalInfo>, onSelect: (String) -> Unit, onLongSelect: (TerminalInfo) -> Unit) {
+private fun ResumeCard(
+    sessions: List<MacSession>,
+    /** More than one Mac is listed: each row says which one it is on. */
+    namesMac: Boolean,
+    onOpen: (MacHub, String) -> Unit,
+    onLongSelect: (MacSession) -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
         shape = HubCardShape,
@@ -1059,20 +1250,38 @@ private fun ResumeCard(terminals: List<TerminalInfo>, onSelect: (String) -> Unit
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 6.dp, top = 2.dp),
             )
-            terminals.forEach { TerminalRow(it, indent = 0.dp, onSelect = onSelect, onLongSelect = onLongSelect) }
+            MacSessionRows(sessions, namesMac, onOpen, onLongSelect)
         }
+    }
+}
+
+@Composable
+private fun MacSessionRows(
+    sessions: List<MacSession>,
+    namesMac: Boolean,
+    onOpen: (MacHub, String) -> Unit,
+    onLongSelect: (MacSession) -> Unit,
+) {
+    sessions.forEach { session ->
+        TerminalRow(
+            session.info,
+            indent = 0.dp,
+            onSelect = { onOpen(session.hub, it) },
+            macName = session.hub.mac.name.takeIf { namesMac },
+        ) { onLongSelect(session) }
     }
 }
 
 /** 답을 기다리는 세션 모음: 제목과, 프로젝트 카드와 같은 모양에 세션 줄들. */
 @Composable
 private fun NeedsInputCard(
-    terminals: List<TerminalInfo>,
-    onSelect: (String) -> Unit,
-    onLongSelect: (TerminalInfo) -> Unit,
+    sessions: List<MacSession>,
+    namesMac: Boolean,
+    onOpen: (MacHub, String) -> Unit,
+    onLongSelect: (MacSession) -> Unit,
 ) {
     Column {
-        SectionHeader("${stringResource(R.string.agent_status_blocked)} (${terminals.size})")
+        SectionHeader("${stringResource(R.string.agent_status_blocked)} (${sessions.size})")
         Card(
             // Set apart from the project cards below, which have no title of their own.
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 14.dp),
@@ -1080,7 +1289,7 @@ private fun NeedsInputCard(
             colors = hubCardColors(),
         ) {
             Column(Modifier.padding(6.dp)) {
-                terminals.forEach { TerminalRow(it, indent = 0.dp, onSelect = onSelect, onLongSelect = onLongSelect) }
+                MacSessionRows(sessions, namesMac, onOpen, onLongSelect)
             }
         }
     }
@@ -1512,6 +1721,8 @@ private fun TerminalRow(
     info: TerminalInfo,
     indent: androidx.compose.ui.unit.Dp,
     onSelect: (String) -> Unit,
+    /** Shown before the folder, for a row outside its Mac's section. */
+    macName: String? = null,
     onLongSelect: (TerminalInfo) -> Unit,
 ) {
     Box(
@@ -1521,13 +1732,13 @@ private fun TerminalRow(
             .clip(RoundedCornerShape(10.dp))
             .selectableCard(onClick = { onSelect(info.id) }, onLongClick = { onLongSelect(info) }),
     ) {
-        TerminalRowContent(info)
+        TerminalRowContent(info, macName)
     }
 }
 
-/** 세션 줄의 내용: 상태 점, 제목, 작업 경로, 실행 중인 프로그램. */
+/** 세션 줄의 내용: 상태 점, 제목, (자기 Mac 의 섹션 밖이면) Mac 이름, 작업 경로, 실행 중인 프로그램. */
 @Composable
-private fun TerminalRowContent(info: TerminalInfo) {
+private fun TerminalRowContent(info: TerminalInfo, macName: String?) {
     Row(Modifier.padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         StatusDot(info.status)
         Spacer(Modifier.width(10.dp))
@@ -1553,15 +1764,37 @@ private fun TerminalRowContent(info: TerminalInfo) {
                 val parts = cwd.trimEnd('/').split('/')
                 parts.takeLast(2).joinToString("/")
             } ?: info.command.orEmpty()
-            if (subtitle.isNotBlank() || info.restoredWithoutProcess) {
+            if (subtitle.isNotBlank() || info.restoredWithoutProcess || macName != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (macName != null) {
+                        Text(
+                            macName,
+                            // A long name leaves room for the folder.
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (subtitle.isNotBlank() || info.restoredWithoutProcess) {
+                            Text(" · ", style = MaterialTheme.typography.bodySmall, color = StatusIdleColor)
+                        }
+                    }
                     if (info.restoredWithoutProcess) {
                         Text(stringResource(R.string.session_restarted), fontSize = 11.sp, color = StatusWorkingColor, maxLines = 1)
                         if (subtitle.isNotBlank()) {
                             Text(" · ", style = MaterialTheme.typography.bodySmall, color = StatusIdleColor)
                         }
                     }
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = StatusIdleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        subtitle,
+                        modifier = if (macName != null) Modifier.weight(2f, fill = false) else Modifier,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = StatusIdleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

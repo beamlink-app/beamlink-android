@@ -103,9 +103,13 @@ class SharedFileDownloadCoordinator {
         return true
     }
 
-    /** Connection teardown has no usable control stream, so only close local SAF destinations. */
-    fun cancelAllLocally() {
+    /**
+     * Connection teardown has no usable control stream, so only close local SAF destinations. Downloads of
+     * [otherMacs] go on: their connections did not end.
+     */
+    fun cancelAllLocally(otherMacs: Set<MsQuicClient> = emptySet()) {
         clients.entries.toList().forEach { (transferId, client) ->
+            if (client in otherMacs) return@forEach
             cancelledIds.add(transferId)
             client.cancelDownload(transferId)
         }

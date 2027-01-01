@@ -328,6 +328,20 @@ class TerminalRepository(
         android.util.Log.i("BeamLinkTerminal", "switching to another Mac: cleared sessions epoch=$epoch")
     }
 
+    /**
+     * Starts from what another connection to the same Mac last knew, so its sessions do not vanish while this one
+     * connects. Only for a repository that has nothing of its own; the next list replaces it.
+     */
+    fun seed(known: HubState) {
+        val mac = known.hostFingerprint ?: return
+        _state.update {
+            val empty = !it.attached && it.terminals.isEmpty()
+            val sameMac = it.hostFingerprint == null || it.hostFingerprint.equals(mac, ignoreCase = true)
+            if (!empty || !sameMac) return@update it
+            it.copy(hostFingerprint = mac, terminals = known.terminals, workspaceMeta = known.workspaceMeta)
+        }
+    }
+
     fun detach() {
         sender = null
         fileTransferClient = null
