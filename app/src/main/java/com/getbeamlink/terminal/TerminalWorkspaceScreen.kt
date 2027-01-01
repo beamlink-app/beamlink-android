@@ -146,6 +146,7 @@ import com.getbeamlink.protocol.FileEntry
 import com.getbeamlink.BeamLinkAppBarTitle
 import com.getbeamlink.ui.CustomToolbarKey
 import com.getbeamlink.ui.LiquidItem
+import com.getbeamlink.ui.SectionFold
 import com.getbeamlink.ui.SpecialKey
 import com.getbeamlink.ui.liquidJogDirection
 import com.getbeamlink.ui.LiquidJogDirection
@@ -212,7 +213,7 @@ class WorkspaceMac(
     /** False for a Mac that cannot be reached: its last list may be long out of date. */
     val showsSessions: Boolean = true,
     /** 섹션 제목: 이름, 연결 상태, 화면 연결·재연결 단추(ConnectionStrip). */
-    val strip: @Composable () -> Unit = {},
+    val strip: @Composable (SectionFold?) -> Unit = {},
 )
 
 /** 기기 변경에서 고른 Mac 의 섹션으로 가 달라는 요청. 같은 Mac 을 또 골라도 새 요청이다. */
@@ -245,7 +246,8 @@ private fun collectHubs(macs: List<WorkspaceMac>): List<MacHub> = macs.map { mac
  * 변경 후 정책 - 등록한 Mac 마다 섹션 하나를 기기 목록 순서로 이어 놓는다. 섹션 제목이 그 Mac 의 연결 줄이고, 그 섹션을
  *   내려 보는 동안 위에 붙어 있다. 다른 Mac 의 터미널은 주 연결을 바꾸지 않고 그 Mac 의 보조 연결로 연다([MacLinks]).
  *   이어하기와 입력 필요는 모든 Mac 에서 모아 맨 위에 둔다. 상단 + 는 기기 변경에서 고르거나 마지막에 터미널을 연
- *   Mac 에 만든다. 닿지 않는 Mac 은 제목만 보인다.
+ *   Mac 에 만든다. 닿지 않는 Mac 은 제목만 보인다. 제목 왼쪽 단추로 섹션을 접으면 제목만 남고, 프로젝트 접기와 함께
+ *   폰에 저장한다. 접은 Mac 도 이어하기와 입력 필요에는 나오고, 기기 변경에서 고르면 펼쳐진다.
  * 변경 이유 - 여러 Mac 의 터미널을 한 화면에서 스크롤로 확인한다.
  * 영향 범위 - 워크스페이스 목록과, 세션 화면이 쓰는 저장소. 프로젝트 카드와 세션 줄의 모양과 동작은 그대로다. 등록한
  *   Mac 이 한 대면 섹션도 하나다.
@@ -594,6 +596,9 @@ private fun collapseKey(mac: String, path: String) = "$mac|$path"
 private fun isCollapsed(collapsed: Set<String>, mac: String, path: String) =
     path in collapsed || collapseKey(mac, path) in collapsed
 
+/** In place of a project's path: the whole section of a Mac. */
+private const val WHOLE_SECTION = ""
+
 /** List items a section has besides its rows: the title, and a gap on each side of the rows. */
 private const val SECTION_FRAME_ITEMS = 3
 
@@ -870,8 +875,9 @@ private fun TerminalHubScreen(
             val sections = hubs.map { hub ->
                 key(hub.key) {
                     val shown = hub.state
-                    remember(shown.terminals, shown.workspaceMeta, shown.attached, hub.mac.showsSessions, hub.mac.repository, hub === main) {
-                        sectionRows(hub, isMain = hub === main)
+                    val folded = isCollapsed(collapsedProjects, hub.key, WHOLE_SECTION)
+                    remember(shown.terminals, shown.workspaceMeta, shown.attached, hub.mac.showsSessions, hub.mac.repository, hub === main, folded) {
+                        if (folded) emptyList() else sectionRows(hub, isMain = hub === main)
                     }
                 }
             }
@@ -883,6 +889,8 @@ private fun TerminalHubScreen(
                 val asked = showMac ?: return@LaunchedEffect
                 val at = hubs.indexOfFirst { it.key == asked.fingerprint.uppercase() }
                 if (at >= 0) {
+                    // Going to a folded section is asking to see it.
+                    if (isCollapsed(collapsedProjects, hubs[at].key, WHOLE_SECTION)) onToggleProject(hubs[at].key, WHOLE_SECTION)
                     val above = 1 + (if (needsInput.isEmpty()) 0 else 1)
                     val title = above + sections.take(at).sumOf { it.size + SECTION_FRAME_ITEMS }
                     // On its own: a finger on the list ends the scroll, and that must not leave the request open.
@@ -946,8 +954,12 @@ private fun TerminalHubScreen(
                      * 영향 범위 - 허브 목록 레이아웃만. 정렬·그룹 판정·행 동작 불변.
                      */
                     hubs.forEachIndexed { at, hub ->
-                    stickyHeader(key = "mac-${hub.key}") { hub.mac.strip() }
-                    item(key = "top-${hub.key}") { Spacer(Modifier.height(8.dp)) }
+                    stickyHeader(key = "mac-${hub.key}") {
+                        hub.mac.strip(
+                            SectionFold(isCollapsed(collapsedProjects, hub.key, WHOLE_SECTION)) { onToggleProject(hub.key, WHOLE_SECTION) },
+                        )
+                    }
+                    item(key = "top-${hub.key}") { Spacer(Modifier.height(if (sections[at].isEmpty()) 0.dp else 8.dp)) }
                     items(sections[at], key = { "${hub.key}-${it.key}" }) { row ->
                     Box(HubGutter) {
                     when (row) {
@@ -1239,7 +1251,7 @@ private fun ResumeCard(
     onLongSelect: (MacSession) -> Unit,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp),
         shape = HubCardShape,
         colors = hubCardColors(),
     ) {

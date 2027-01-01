@@ -30,7 +30,7 @@ fun workspaceMacs(
     /** For a main Mac without a record. */
     mainName: String,
     mainRepository: TerminalRepository,
-    mainStrip: @Composable () -> Unit,
+    mainStrip: @Composable (SectionFold?) -> Unit,
     links: Map<String, MacLinks.Link>,
     onRequest: (MacRequest) -> Unit,
 ): List<WorkspaceMac> {
@@ -53,13 +53,14 @@ fun workspaceMacs(
                     name = name,
                     repository = link?.repository,
                     showsSessions = state != ConnectionState.ERROR,
-                ) {
+                ) { fold ->
                     ConnectionStrip(
                         name = name,
                         address = "$host:${endpoint?.port ?: device.port}",
                         state = state,
                         detail = if (registered) null else stringResource(R.string.connect_register_again),
                         canWake = !device.wakeMacs.isNullOrEmpty(),
+                        fold = fold,
                         onRequest = { onRequest(MacRequest(it, device.fingerprint)) },
                     )
                 }

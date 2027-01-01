@@ -1184,7 +1184,7 @@ fun BeamLinkApp(
                                         mainMac = mainMac,
                                         mainName = mainName,
                                         mainRepository = terminalRepository,
-                                        mainStrip = {
+                                        mainStrip = { fold ->
                                             if (mainHost != null) {
                                                 ConnectionStrip(
                                                     name = mainName,
@@ -1197,6 +1197,7 @@ fun BeamLinkApp(
                                                         else -> null
                                                     },
                                                     canWake = !mainDevice?.wakeMacs.isNullOrEmpty(),
+                                                    fold = fold,
                                                     onRequest = { workspaceRequest = MacRequest(it) },
                                                 )
                                             }

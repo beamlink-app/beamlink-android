@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,6 +45,9 @@ enum class WorkspaceRequest { SCREEN, RECONNECT, WAKE, SWITCH, MANAGE }
 
 /** [kind] pressed on the strip of [mac] (fingerprint), or of the Mac of the main connection when null. */
 class MacRequest(val kind: WorkspaceRequest, val mac: String? = null)
+
+/** Folding of the section a strip is the title of. */
+class SectionFold(val folded: Boolean, val onToggle: () -> Unit)
 
 /**
  * 워크스페이스가 지금 보여 주는 Mac 의 지문. 붙어 있으면 붙은 Mac, 아니면 걸고 있거나 다시 걸 Mac,
@@ -78,6 +83,8 @@ fun ConnectionStrip(
     /** 못 붙은 이유나 Mac 에서 할 일. 있을 때만 줄 밑에 작게 보인다. */
     detail: String?,
     canWake: Boolean,
+    /** 있으면 맨 왼쪽에 섹션을 접고 펴는 단추를 둔다. */
+    fold: SectionFold? = null,
     onRequest: (WorkspaceRequest) -> Unit,
 ) {
     val down = state == ConnectionState.ERROR || state == ConnectionState.IDLE
@@ -96,6 +103,16 @@ fun ConnectionStrip(
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (fold != null) {
+                IconButton(onClick = fold.onToggle, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        if (fold.folded) Icons.Default.KeyboardArrowRight else Icons.Default.KeyboardArrowDown,
+                        contentDescription = stringResource(if (fold.folded) R.string.expand else R.string.collapse),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -106,7 +123,7 @@ fun ConnectionStrip(
                         onLongClick = { onRequest(WorkspaceRequest.MANAGE) },
                         onClick = { onRequest(WorkspaceRequest.SWITCH) },
                     )
-                    .padding(start = 16.dp),
+                    .padding(start = if (fold != null) 4.dp else 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -153,7 +170,8 @@ fun ConnectionStrip(
         if (!detail.isNullOrBlank()) {
             Text(
                 text = detail,
-                modifier = Modifier.padding(start = 32.dp, end = 16.dp, bottom = 8.dp),
+                // Under the name.
+                modifier = Modifier.padding(start = if (fold != null) 60.dp else 32.dp, end = 16.dp, bottom = 8.dp),
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 color = if (down) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,

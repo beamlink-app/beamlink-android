@@ -2,10 +2,12 @@ package com.getbeamlink.terminal
 
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -91,8 +93,8 @@ class TerminalHubMacSectionsTest {
                     repository = shown.first().repository,
                     downloadCoordinator = SharedFileDownloadCoordinator(),
                     macs = shown.map { mac ->
-                        WorkspaceMac(mac.id, "Mac ${mac.id}", mac.repository, showsSessions = mac.id !in unreachable) {
-                            Text("title ${mac.id}")
+                        WorkspaceMac(mac.id, "Mac ${mac.id}", mac.repository, showsSessions = mac.id !in unreachable) { fold ->
+                            Text("title ${mac.id}", Modifier.clickable { fold!!.onToggle() })
                         }
                     },
                     showMac = showMac,
@@ -194,6 +196,22 @@ class TerminalHubMacSectionsTest {
         compose.onNodeWithContentDescription(app.getString(R.string.terminal_new)).performClick()
         compose.waitUntil(5_000) { other.asked("terminal.create") == 1 }
         assertEquals(0, main.asked("terminal.create"))
+    }
+
+    @Test
+    fun aFoldedSectionKeepsItsTitleAndOpensAgainWhenItsMacIsChosen() {
+        RecentTerminalStore.opened(app, "AA", "w5")
+        show(FakeMac("AA", mapOf("w5" to "api", "w6" to "docs")), FakeMac("BB", mapOf("w5" to "web")))
+        compose.onNodeWithText("title AA").performClick()
+        compose.waitForIdle()
+        assertEquals("the card on top still has it", 1, tops("api").size)
+        assertEquals(0, tops("docs").size)
+        assertEquals("the other Mac stays open", 1, tops("web").size)
+        assertEquals(setOf("AA|"), HubCollapseStore.load(app))
+
+        compose.runOnIdle { showMac = ShowMacRequest("AA") }
+        compose.waitUntil(5_000) { tops("docs").isNotEmpty() && showMac == null }
+        assertEquals(emptySet<String>(), HubCollapseStore.load(app))
     }
 
     @Test

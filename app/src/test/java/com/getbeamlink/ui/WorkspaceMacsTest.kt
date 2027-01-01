@@ -49,7 +49,7 @@ class WorkspaceMacsTest {
         compose.setContent {
             BeamLinkTheme {
                 macs = workspaceMacs(devices, mainMac, "new one", repository, { Text("main title") }, emptyMap()) { requests += it }
-                Column { macs.forEach { it.strip() } }
+                Column { macs.forEach { it.strip(null) } }
             }
         }
         compose.waitForIdle()

@@ -62,6 +62,20 @@ class ConnectionStripTest {
     }
 
     @Test
+    fun theFoldButtonIsApartFromTheRest() {
+        var folded by mutableStateOf(false)
+        compose.setContent {
+            BeamLinkTheme {
+                ConnectionStrip("Studio", "10.0.0.1:8484", state, detail, canWake, SectionFold(folded) { folded = !folded }) { requests += it }
+            }
+        }
+        compose.onNodeWithContentDescription(text(R.string.collapse)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.expand)).assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription(text(R.string.collapse)).assertIsDisplayed()
+        assertEquals(emptyList<WorkspaceRequest>(), requests)
+    }
+
+    @Test
     fun holdingTheMacOpensItsDetailsInAnyState() {
         show()
         ConnectionState.entries.forEach { next ->
