@@ -19,8 +19,8 @@ class BeamLinkMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         PushStore(this).forgetHandle()
-        // The Mac we are on now learns the new handle at once; others on their next connection.
-        PushRegistration.registerAttached(this, TerminalHub.repository)
+        // The Macs we are on now learn the new handle at once; others on their next connection.
+        TerminalHub.repositories().forEach { PushRegistration.registerAttached(this, it) }
     }
 }
 

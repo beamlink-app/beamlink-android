@@ -300,7 +300,18 @@ class MainActivity : AppCompatActivity() {
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_UI_HIDDEN) TerminalHub.repository.releaseDecodedImages()
+        if (level >= TRIM_MEMORY_UI_HIDDEN) TerminalHub.repositories().forEach { it.releaseDecodedImages() }
+    }
+
+    // The other Macs stay connected only while the app is on screen (MacLinks).
+    override fun onStart() {
+        super.onStart()
+        TerminalHub.links?.onAppShown()
+    }
+
+    override fun onStop() {
+        TerminalHub.links?.onAppHidden()
+        super.onStop()
     }
 
     // Resumed is "someone is looking": agent alerts stay inside the app from here to onPause (AgentPopups).
@@ -867,9 +878,11 @@ fun BeamLinkApp(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) PushRegistration.registerAttached(context, TerminalHub.repository)
+        if (granted) TerminalHub.repositories().forEach { PushRegistration.registerAttached(context, it) }
         else Toast.makeText(context, R.string.notification_permission_off, Toast.LENGTH_LONG).show()
     }
+    // A Mac was registered, removed or moved.
+    LaunchedEffect(devices) { TerminalHub.links?.sync() }
     // Derived: the hub state changes often, this only when the link comes or goes.
     val workspaceAttached by remember { androidx.compose.runtime.derivedStateOf { terminalHubState.attached } }
     LaunchedEffect(currentRoute, workspaceAttached) {
@@ -2159,6 +2172,7 @@ fun MainContent(
             Log.i("BeamLinkClient", "connectToEndpoint queued: another connect is in flight, target=$host")
             // 기다리는 동안에도 허브에는 이 Mac 의 것만 보이게 한다.
             TerminalHub.repository.prepareFor(fingerprint)
+            TerminalHub.links?.claimPrimary(fingerprint)
             onTerminalOnlySessionChange(terminalOnly && pairingPayload == null)
             onStateChange(ConnectionState.CONNECTING)
             onErrorChange(null)
@@ -2181,6 +2195,9 @@ fun MainContent(
         }
         // 다른 Mac 으로 가는 연결이면 이전 Mac 의 터미널 목록을 지금 비운다(TerminalRepository.prepareFor).
         TerminalHub.repository.prepareFor(fingerprint)
+        // 이 Mac 의 보조 연결은 여기서 물러난다(MacLinks). 이전 Mac 은 그 연결이 닫힌 뒤 보조 연결로 돌아온다.
+        ConnectionGuard.dialingMac = fingerprint
+        TerminalHub.links?.claimPrimary(fingerprint)
         // The connect path owns the mode: every normal 연결 resets to the
         // video-session flow; terminal entries pass terminalOnly=true.
         onTerminalOnlySessionChange(terminalOnly && pairingPayload == null)
@@ -3030,6 +3047,7 @@ fun MainContent(
         lastError?.let { Log.e("BeamLinkClient", "All connection attempts failed", it) }
         onResult?.invoke(false)
         } finally {
+            ConnectionGuard.dialingMac = null
             // 성공/실패/취소 어떤 경로로 끝나도 dial 게이트는 반드시 반납한다.
             ConnectionGuard.connecting.set(false)
             // 기다리던 사용자 연결(다른 Mac 일 수 있다)을 이어서 건다.
@@ -6596,7 +6614,7 @@ private const val ANDROID_FILE_LIST_TIMEOUT_MS = 10_000L
 
 /** [portOverride] is set only for candidates that carry their own port, such as
  * an mDNS-rediscovered host whose advertised port may differ from the saved one. */
-private data class EndpointCandidate(
+internal data class EndpointCandidate(
     val host: String,
     val label: String,
     val portOverride: Int? = null,
@@ -6686,7 +6704,7 @@ private fun MonitorInfo.toRemoteMonitorInfo(): RemoteMonitorInfo {
     )
 }
 
-private fun connectionCandidates(host: String, pairingPayload: QRPayload?): List<EndpointCandidate> {
+internal fun connectionCandidates(host: String, pairingPayload: QRPayload?): List<EndpointCandidate> {
     val rawCandidates = buildList {
         pairingPayload?.let { payload ->
             add(EndpointCandidate(host, "selected"))
@@ -6776,6 +6794,10 @@ private object ConnectionGuard {
      *  100ms 간격 쌍둥이 연결). 한 번에 하나의 dial만 허용한다. */
     val connecting = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /** 지금 dial 하는 Mac 의 지문. [connecting] 을 쥔 쪽만 바꾼다. */
+    @Volatile
+    var dialingMac: String? = null
+
     /** dial 을 도는 범위. 화면 경로가 바뀌어 MainContent 가 다시 만들어져도 취소되지 않는다. */
     val dialScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
@@ -6806,6 +6828,12 @@ private object ConnectionGuard {
         }
     }
 }
+
+/** The main connection is on this Mac, or on its way there. */
+internal fun mainLinkHolds(fingerprint: String): Boolean =
+    ConnectionGuard.dialingMac.equals(fingerprint, ignoreCase = true) ||
+        ConnectionGuard.currentClient?.endpoint?.certificateFingerprint.equals(fingerprint, ignoreCase = true)
+
 private const val AUTO_RECONNECT_INITIAL_DELAY_MS = 1_000L
 private const val AUTO_RECONNECT_MAX_DELAY_MS = 8_000L
 private const val BEAMLINK_PREFS = "beamlink_prefs"
@@ -6953,7 +6981,7 @@ internal fun minViewportZoom(
 /** 회전·툴바 측정 등으로 맞춤 크기가 연달아 바뀔 때 마지막 값 한 번만 보내도록 기다리는 시간. */
 private const val FIT_RESEND_DEBOUNCE_MS = 300L
 
-private fun sendVideoConfiguration(client: MsQuicClient, settings: AppSettings, sessionId: UUID?, startVideo: Boolean = true): Boolean {
+internal fun sendVideoConfiguration(client: MsQuicClient, settings: AppSettings, sessionId: UUID?, startVideo: Boolean = true): Boolean {
     return runCatching {
         if (startVideo) {
             val fitRequest = fitRequestPixels(phoneViewportFitRequest, phoneScreenOrientation, phoneScreenPixels)

@@ -191,9 +191,6 @@ import org.json.JSONObject
 private const val JOG_REPEAT_MS = 160L
 /** How long an empty, not-yet-restored list may stay before a tapped session counts as ended. */
 private const val SESSION_RESTORE_GRACE_MS = 8_000L
-/** Hub list retry gaps until the list is final: 0.6s, 1.2s, … then every 3s while the hub is shown. */
-private const val HUB_LIST_RETRY_STEP_MS = 600L
-private const val HUB_LIST_RETRY_MAX_MS = 3_000L
 
 /** Knob size / dead zone as a ratio of the pad, so the physics scale with the
  * size the layout gives the pad. Below the dead zone nothing is sent, which is
@@ -592,7 +589,7 @@ private fun TerminalHubScreen(
          * 재시도 예산 소진 뒤 정지 (재발)
          * 변경 전 정책 - HUB_LIST_ATTEMPTS 번을 다 쓰면 더 읽지 않아, 그 사이 모두 실패하면 당겨서
          *   새로고침 전까지 목록이 비어 있었다.
-         * 변경 후 정책 - 예산을 다 쓴 뒤에도 이번 연결의 정상 목록을 받을 때까지 HUB_LIST_RETRY_MAX_MS
+         * 변경 후 정책 - 예산을 다 쓴 뒤에도 이번 연결의 정상 목록을 받을 때까지 3초
          *   간격으로 계속 읽는다. 허브를 떠나거나 연결이 바뀌면 이 effect 가 취소된다.
          * 영향 범위 - 목록을 끝내 못 받은 경우의 추가 terminal.list 뿐. 정상이면 첫 번에 끝난다.
          *
@@ -601,17 +598,7 @@ private fun TerminalHubScreen(
          * 변경 이유(2) - 프로젝트가 빈 채로 남아 당겨서 새로고침해야 보이던 문제.
          * 영향 범위(2) - 프로젝트 정보를 못 받은 경우의 재시도만.
          */
-        var attempt = 0
-        while (true) {
-            attempt += 1
-            repository.refreshTerminals()
-            val latest = repository.state.value
-            if (!latest.attached) break
-            val listedThisConnection = latest.listedEpoch == latest.transportEpoch
-            val projectsThisConnection = latest.metaEpoch == latest.transportEpoch
-            if (latest.lastError == null && listedThisConnection && projectsThisConnection && latest.restoreSettled) break
-            delay((HUB_LIST_RETRY_STEP_MS * attempt).coerceAtMost(HUB_LIST_RETRY_MAX_MS))
-        }
+        repository.loadUntilSettled()
     }
 
     Scaffold(

@@ -1157,8 +1157,9 @@ class BeamLinkClientShellTest {
         // 허브 상태는 원자적으로만 갱신한다(동시 갱신이 받은 목록을 빈 스냅샷으로 되돌리던 결함, 2026-12-07).
         assertFalse(repository.contains("_state.value = _state.value.copy("))
         assertTrue(workspace.contains("LaunchedEffect(state.attached, state.transportEpoch, state.ready, state.restoreEpoch)"))
+        assertTrue(workspace.contains("repository.loadUntilSettled()"))
         assertTrue(
-            workspace.contains(
+            repository.contains(
                 "latest.lastError == null && listedThisConnection && projectsThisConnection && latest.restoreSettled",
             ),
         )

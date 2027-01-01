@@ -32,7 +32,7 @@ class DeviceStorage(context: Context) {
     /** The Mac used last among those that approved this phone. A scanned QR whose pairing never finished has no token. */
     fun getMostRecentPairedDevice(): PairedDevice? = getAllDevices().firstOrNull { it.authToken != null }
 
-    fun saveDevice(device: PairedDevice) {
+    fun saveDevice(device: PairedDevice): Unit = synchronized(LOCK) {
         val existingDevice = getDevices().firstOrNull { saved -> isSameMac(saved, device) }
         /*
          * 다시 연결할 때의 기기 이름
@@ -90,7 +90,7 @@ class DeviceStorage(context: Context) {
         getDevices().firstOrNull { it.fingerprint.equals(fingerprint, ignoreCase = true) }?.authToken
 
     /** Mac 이 알려 준 깨우기 주소를 그 Mac 의 기록에 저장한다(바뀐 때만 쓴다). 기록이 없으면 아무것도 안 한다. */
-    fun setWakeMacs(fingerprint: String, wakeMacs: List<String>) {
+    fun setWakeMacs(fingerprint: String, wakeMacs: List<String>): Unit = synchronized(LOCK) {
         if (wakeMacs.isEmpty()) return
         val devices = getDevices()
         if (devices.none { it.fingerprint.equals(fingerprint, ignoreCase = true) && it.wakeMacs != wakeMacs }) return
@@ -110,7 +110,7 @@ class DeviceStorage(context: Context) {
      * 변경 이유 - 기기 관리에서 Mac 마다 웹 접속 주소를 보고 복사하게(2026-12-15).
      * 영향 범위 - 지문이 같은 기록의 webUrls 하나. 바뀌었으면 true(화면 갱신용).
      */
-    fun setWebUrls(fingerprint: String, webUrls: List<String>): Boolean {
+    fun setWebUrls(fingerprint: String, webUrls: List<String>): Boolean = synchronized(LOCK) {
         val devices = getDevices()
         if (devices.none { it.fingerprint.equals(fingerprint, ignoreCase = true) && it.webUrls != webUrls }) return false
         saveDevices(
@@ -123,14 +123,14 @@ class DeviceStorage(context: Context) {
 
     /** The Mac revoked this phone (or never knew it): forget the token so the
      *  next connect asks for a fresh pairing instead of retrying forever. */
-    fun clearAuthToken(fingerprint: String) {
+    fun clearAuthToken(fingerprint: String): Unit = synchronized(LOCK) {
         val nextDevices = getDevices().map { saved ->
             if (saved.fingerprint.equals(fingerprint, ignoreCase = true)) saved.copy(authToken = null) else saved
         }
         saveDevices(nextDevices)
     }
 
-    fun removeDevice(device: PairedDevice) {
+    fun removeDevice(device: PairedDevice): Unit = synchronized(LOCK) {
         val nextDevices = getDevices().filterNot { saved ->
             saved.fingerprint.equals(device.fingerprint, ignoreCase = true) &&
                 saved.macAddress.equals(device.macAddress, ignoreCase = true)
@@ -138,7 +138,7 @@ class DeviceStorage(context: Context) {
         saveDevices(nextDevices)
     }
 
-    fun setTrusted(device: PairedDevice, isTrusted: Boolean) {
+    fun setTrusted(device: PairedDevice, isTrusted: Boolean): Unit = synchronized(LOCK) {
         val nextDevices = getDevices().map { saved ->
             if (
                 saved.fingerprint.equals(device.fingerprint, ignoreCase = true) &&
@@ -152,7 +152,7 @@ class DeviceStorage(context: Context) {
         saveDevices(nextDevices)
     }
 
-    fun setAlias(device: PairedDevice, alias: String?) {
+    fun setAlias(device: PairedDevice, alias: String?): Unit = synchronized(LOCK) {
         val normalized = alias?.trim().orEmpty().takeIf { it.isNotEmpty() }
         val nextDevices = getDevices().map { saved ->
             if (
@@ -176,7 +176,7 @@ class DeviceStorage(context: Context) {
      * 변경 이유 - Mac 의 IP·포트가 바뀌어도 기기 기록을 살려 두기 위해서다.
      * 영향 범위 - 그 Mac 으로 가는 다음 연결부터의 주소·포트. 빈 주소·범위 밖 포트는 저장하지 않는다.
      */
-    fun setEndpoint(device: PairedDevice, host: String, tailscaleHost: String?, port: Int): Boolean {
+    fun setEndpoint(device: PairedDevice, host: String, tailscaleHost: String?, port: Int): Boolean = synchronized(LOCK) {
         val trimmedHost = host.trim()
         if (trimmedHost.isEmpty() || port !in 1..65_535) return false
         val trimmedTailscale = tailscaleHost?.trim()?.takeIf { it.isNotEmpty() }
@@ -200,6 +200,9 @@ class DeviceStorage(context: Context) {
     private companion object {
         const val PREFS_NAME = "beamlink_prefs"
         const val KEY_PAIRED_DEVICES = "paired_devices"
+
+        /** Every change rewrites the whole list, and several Macs answer at once: one change at a time, in the whole app. */
+        val LOCK = Any()
     }
 }
 

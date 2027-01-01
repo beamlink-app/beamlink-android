@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +58,10 @@ class TerminalRepository(
 
         /** Largest batch of queued keystrokes sent as one terminal.input. */
         private const val MAX_INPUT_BATCH_BYTES = 16 * 1024
+
+        /** List retry gaps until the list is final: 0.6s, 1.2s, … then every 3s. */
+        private const val LIST_RETRY_STEP_MS = 600L
+        private const val LIST_RETRY_MAX_MS = 3_000L
     }
 
     /** Wire side, decoupled for testability. */
@@ -832,6 +837,32 @@ class TerminalRepository(
             if (code == "INVALID_REQUEST") {
                 _state.update { if (it.transportEpoch == expectedEpoch) it.copy(metaEpoch = expectedEpoch) else it }
             }
+        }
+    }
+
+    /** Reads the list until this connection's sessions and projects are all here, then returns. Also returns on a detach. */
+    suspend fun loadUntilSettled() {
+        var attempt = 0
+        while (true) {
+            attempt += 1
+            refreshTerminals()
+            val latest = state.value
+            if (!latest.attached) break
+            val listedThisConnection = latest.listedEpoch == latest.transportEpoch
+            val projectsThisConnection = latest.metaEpoch == latest.transportEpoch
+            if (latest.lastError == null && listedThisConnection && projectsThisConnection && latest.restoreSettled) break
+            delay((LIST_RETRY_STEP_MS * attempt).coerceAtMost(LIST_RETRY_MAX_MS))
+        }
+    }
+
+    /** This Mac's sessions are not needed anymore. Nothing may use the repository afterwards. */
+    fun close() {
+        detach()
+        scope.cancel()
+        // Engines belong to the main thread.
+        mainHandler.post {
+            engines.values.forEach { engine -> runCatching { engine.close() } }
+            engines.clear()
         }
     }
 
