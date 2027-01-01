@@ -86,8 +86,27 @@ class TerminalNotifications(private val context: Context) {
      */
     fun onAgentTransition(info: TerminalInfo, status: AgentStatus, macFingerprint: String? = null) {
         // The session on screen needs no alert (SessionViewing).
-        if (SessionViewing.isViewing(info.id, macFingerprint)) return
+        if (SessionViewing.isViewing(info.id, macFingerprint)) {
+            AgentPopups.noteSeen(info.id, macFingerprint, status)
+            return
+        }
         show(info.id, info.agent, info.displayName, status, macFingerprint)
+    }
+
+    /*
+     * 이미 본 일과 답한 일의 알림
+     *
+     * 변경 전 정책 - 보고 있는 세션에서 생긴 일은 알리지 않기만 했다. 바로 나가면 몇 초 늦게 온 그 일의 푸시가 새
+     *   알림으로 떴다. 답을 해서 에이전트가 다시 일해도 Mac 이 보내는 지우기 푸시가 와야 알림이 사라졌다.
+     * 변경 후 정책 - 보면서 지나간 일은 본 것으로 적어 두어 그 푸시를 버린다([AgentPopups.noteSeen]). 연결에서 에이전트가
+     *   다시 일하기 시작한 것을 보면 그 세션의 알림을 바로 지우고 알림함에서는 읽은 것으로 한다. Mac 의 지우기와 같은
+     *   기준이다.
+     * 변경 이유 - 확인하거나 답한 알림이 알림함의 숫자에 남지 않게 한다.
+     * 영향 범위 - 에이전트의 입력 필요·작업 종료. 연결이 없을 때는 전처럼 Mac 의 지우기 푸시로 지운다.
+     */
+    fun onWorkingAgain(terminalId: String, macFingerprint: String) {
+        cancel(terminalId, macFingerprint)
+        AgentPopups.forget(terminalId, macFingerprint)
     }
 
     /*

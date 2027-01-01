@@ -2,6 +2,7 @@ package com.getbeamlink.terminal
 
 import android.Manifest
 import android.content.Context
+import android.os.Looper
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,11 +14,15 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import com.getbeamlink.BeamLinkTheme
 import com.getbeamlink.R
+import com.getbeamlink.protocol.ControlMessage
+import com.getbeamlink.protocol.ControlMessageType
 import com.getbeamlink.push.PushCrypto
 import com.getbeamlink.push.PushReceiver
 import com.getbeamlink.push.PushStore
 import com.getbeamlink.ui.AlertInboxButton
 import com.getbeamlink.ui.AlertInboxContent
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -138,6 +143,67 @@ class AlertInboxTest {
         pushed("w7", "idle", 3_000)
         push("""{"v":1,"kind":"clear","mac":"aabb","terminalId":"w7","at":2000}""")
         assertEquals("raised after it was seen", listOf(3_000L), entries().filter { it.unread && it.name == "w7" }.map { it.macTime })
+    }
+
+    @Test
+    fun whatHappenedInTheSessionOnScreenIsNoNewsAfterLeavingIt() {
+        AgentPopups.appInFront = true
+        SessionViewing.enter(context, "w5", "AA:BB")
+        // Watched, the connection calls a finish idle; its push says done.
+        changed("w5", AgentStatus.IDLE)
+        SessionViewing.leave("w5", "AA:BB")
+        assertFalse(pushed("w5", "done", 1_000))
+        AgentPopups.appInFront = false
+        assertFalse("nor a system alert", pushed("w5", "done", 1_000))
+        assertEquals(emptyList<String>(), names())
+        assertNull(AgentPopups.current.value)
+
+        assertTrue("it asks: that is news", pushed("w5", "blocked", 2_000))
+        assertEquals(listOf("w5"), names())
+    }
+
+    @Test
+    fun anAgentThatWorksAgainHasItsAnswer() {
+        AgentPopups.appInFront = true
+        val repository = TerminalRepository(notifications)
+        fun says(id: String, status: String) {
+            repository.onControlMessage(
+                ControlMessage(
+                    type = ControlMessageType.TERMINAL_EVENT,
+                    terminalPayload = JSONObject().put("type", "agent.status").put("terminalId", id).put("agent", "claude")
+                        .put("title", id).put("status", status).toString(),
+                ),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        repository.attach(
+            TerminalRepository.CommandSender { message ->
+                val rows = JSONArray(listOf("w5", "w6").map { JSONObject().put("terminalId", it).put("status", "working") })
+                repository.onControlMessage(
+                    ControlMessage(
+                        type = ControlMessageType.TERMINAL_RESPONSE,
+                        requestId = message.requestId,
+                        terminalPayload = JSONObject().put("ok", true).put("data", JSONObject().put("terminals", rows)).toString(),
+                    ),
+                )
+            },
+            hostFingerprint = "AA:BB",
+        )
+        try {
+            kotlinx.coroutines.runBlocking { repository.refreshTerminals() }
+            says("w6", "blocked")
+            says("w5", "blocked")
+            assertEquals(2, entries().count { it.unread })
+
+            says("w5", "working")
+            assertEquals(listOf("w6"), entries().filter { it.unread }.map { it.name })
+            assertNull("its popup too", AgentPopups.current.value)
+
+            // Only a push this time, as with the app behind: asking again is news though the last time was just now.
+            assertTrue(pushed("w5", "blocked", 5_000))
+        } finally {
+            repository.detach()
+        }
     }
 
     @Test

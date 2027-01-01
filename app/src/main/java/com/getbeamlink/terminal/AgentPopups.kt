@@ -53,7 +53,7 @@ object AgentPopups {
         val now = System.currentTimeMillis()
         synchronized(last) {
             val before = last.remove(key)
-            val echo = at == null && before != null && before.fromPush && before.status == status && now - before.time < ECHO_MS
+            val echo = at == null && before != null && before.fromPush && sameNews(before.status, status) && now - before.time < ECHO_MS
             last[key] = if (echo) before!! else Shown(status, fromPush = at != null, time = now)
             if (last.size > MAX_REMEMBERED) last.remove(last.keys.first())
             if (echo) return
@@ -65,8 +65,26 @@ object AgentPopups {
     /** This state of the session was already shown here within [withinMs], swiped away or not. */
     fun wasShown(terminalId: String, macFingerprint: String?, status: AgentStatus, withinMs: Long): Boolean =
         synchronized(last) {
-            last[key(terminalId, macFingerprint)]?.let { it.status == status && System.currentTimeMillis() - it.time < withinMs } == true
+            last[key(terminalId, macFingerprint)]?.let { sameNews(it.status, status) && System.currentTimeMillis() - it.time < withinMs } == true
         }
+
+    /** A finish is "idle" on a connection while the session is watched, and always "done" in a push. */
+    private fun sameNews(a: AgentStatus, b: AgentStatus) = (a == AgentStatus.BLOCKED) == (b == AgentStatus.BLOCKED)
+
+    /** It happened in the session on screen: nothing to show, and the push of it that comes later is no news either. */
+    fun noteSeen(terminalId: String, macFingerprint: String?, status: AgentStatus) {
+        synchronized(last) {
+            val key = key(terminalId, macFingerprint)
+            last.remove(key)
+            last[key] = Shown(status, fromPush = false, time = System.currentTimeMillis())
+            if (last.size > MAX_REMEMBERED) last.remove(last.keys.first())
+        }
+    }
+
+    /** The agent works again: whatever it says next is news. */
+    fun forget(terminalId: String, macFingerprint: String?) {
+        synchronized(last) { last.remove(key(terminalId, macFingerprint)) }
+    }
 
     /** Takes down [popup] only, so a newer one that arrived meanwhile stays. */
     fun dismiss(popup: Popup) {

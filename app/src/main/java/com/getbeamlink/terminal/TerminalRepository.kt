@@ -595,6 +595,10 @@ class TerminalRepository(
             val info = terminals.getOrNull(index.coerceAtLeast(0))
             if (info != null) notifications?.onAgentTransition(info, status, _state.value.hostFingerprint)
         }
+        // Answered, here or anywhere else: what it said before is done with.
+        if (status == AgentStatus.WORKING && (previous == AgentStatus.BLOCKED || previous == AgentStatus.IDLE || previous == AgentStatus.DONE)) {
+            _state.value.hostFingerprint?.let { notifications?.onWorkingAgain(id, it) }
+        }
     }
 
     // MARK: - engines
