@@ -112,7 +112,7 @@ class TerminalHubMacSectionsTest {
     private fun tops(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().map { it.boundsInRoot.top }
 
     private fun sessionShown() =
-        compose.onAllNodesWithContentDescription(app.getString(R.string.session_switch)).fetchSemanticsNodes().isNotEmpty()
+        compose.onAllNodesWithContentDescription(app.getString(R.string.subagents)).fetchSemanticsNodes().isNotEmpty()
 
     private fun back() {
         compose.runOnIdle { dispatcher.onBackPressed() }

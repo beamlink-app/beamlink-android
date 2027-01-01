@@ -93,7 +93,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -138,6 +137,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.PaddingValues
@@ -192,6 +192,8 @@ import org.json.JSONObject
 private const val JOG_REPEAT_MS = 160L
 /** How long an empty, not-yet-restored list may stay before a tapped session counts as ended. */
 private const val SESSION_RESTORE_GRACE_MS = 8_000L
+/** As often as the Mac app reads the agents' records. */
+private const val SUBAGENTS_EVERY_MS = 5_000L
 
 /** Knob size / dead zone as a ratio of the pad, so the physics scale with the
  * size the layout gives the pad. Below the dead zone nothing is sent, which is
@@ -312,7 +314,19 @@ fun TerminalWorkspaceScreen(
         // The list scrolls there once it is on screen.
         selectedId = null
     }
-    var showSwitcher by remember { mutableStateOf(false) }
+    var showSubagents by remember { mutableStateOf(false) }
+    /** Sessions (collapseKey of Mac and id) whose subagents are unfolded in the list. */
+    var openSubagents by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(listOf<String>()) }
+    val subagentsLifecycle = LocalLifecycleOwner.current
+    val askedForSubagents = hubs.mapNotNull { it.mac.repository }
+    LaunchedEffect(subagentsLifecycle, askedForSubagents) {
+        subagentsLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                askedForSubagents.forEach { launch { it.refreshSubagents() } }
+                delay(SUBAGENTS_EVERY_MS)
+            }
+        }
+    }
     var closingTab by remember { mutableStateOf<TerminalInfo?>(null) }
     // 허브에서 접어 둔 프로젝트는 폰에만 저장한다(WorkspaceProjects.kt).
     val hubContext = LocalContext.current
@@ -338,7 +352,7 @@ fun TerminalWorkspaceScreen(
         when (request.outcome(requestState)) {
             SessionOpenRequest.Outcome.OPEN -> {
                 openSession(requestHub, request.terminalId)
-                showSwitcher = false
+                showSubagents = false
                 SessionOpenRequests.finish(request)
             }
             SessionOpenRequest.Outcome.GONE -> {
@@ -435,7 +449,7 @@ fun TerminalWorkspaceScreen(
                     fontSizeSp = fontSizeSp,
                     onFontSizeChange = onFontSizeChange,
                     onBack = { selectedId = null },
-                    onOpenSwitcher = { showSwitcher = true },
+                    onOpenSubagents = { showSubagents = true },
                     onReconnectDevice = { if (onMain) onReconnectDevice() else onReconnectMac(selectedHub.key) },
                     tabs = sessionGroup?.terminals.orEmpty(),
                     projectPath = sessionGroup?.projectPath,
@@ -476,6 +490,8 @@ fun TerminalWorkspaceScreen(
                         val own = collapseKey(mac, path)
                         collapsedProjects = if (isCollapsed(collapsedProjects, mac, path)) collapsedProjects - path - own else collapsedProjects + own
                     },
+                    openSubagents = openSubagents,
+                    onToggleSubagents = { openSubagents = if (it in openSubagents) openSubagents - it else openSubagents + it },
                     isTransportAlive = isTransportAlive,
                     onReconnectDevice = onReconnectDevice,
                     onReconnectMac = onReconnectMac,
@@ -528,17 +544,8 @@ fun TerminalWorkspaceScreen(
         )
     }
 
-    if (showSwitcher && selectedState != null) {
-        TerminalSwitcherSheet(
-            terminals = selectedState.terminals,
-            meta = selectedState.workspaceMeta,
-            currentId = selectedId,
-            onDismiss = { showSwitcher = false },
-            onSelect = { id ->
-                selectedId = id
-                showSwitcher = false
-            },
-        )
+    if (showSubagents && selected != null && selectedState != null) {
+        SubagentsSheet(selectedState.subagents[selected.id].orEmpty(), supported = selectedState.tellsSubagents) { showSubagents = false }
     }
 }
 
@@ -629,6 +636,8 @@ private fun TerminalHubScreen(
     hubListState: LazyListState,
     collapsedProjects: Set<String>,
     onToggleProject: (mac: String, path: String) -> Unit,
+    openSubagents: List<String>,
+    onToggleSubagents: (String) -> Unit,
     isTransportAlive: Boolean,
     onReconnectDevice: () -> Unit,
     onReconnectMac: (String) -> Unit,
@@ -652,6 +661,16 @@ private fun TerminalHubScreen(
         ?: main
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val subagentsUnder: @Composable (MacHub, TerminalInfo, androidx.compose.ui.unit.Dp) -> Unit = { hub, info, indent ->
+        val session = collapseKey(hub.key, info.id)
+        SubagentsUnderRow(
+            subagents = hub.state.subagents[info.id].orEmpty(),
+            indent = indent,
+            expanded = session in openSubagents,
+            onToggle = { onToggleSubagents(session) },
+            onOpen = { onOpen(hub, info.id) },
+        )
+    }
     // ── 당겨서 새로고침 (WON-218) ───────────────────────────────────────────
     // 변경 전 정책 - 허브에는 새로고침 제스처가 없었다. 목록은 attach/ready/restore
     // 가 바뀔 때만 LaunchedEffect로 다시 읽었고, 끊긴 뒤에 사용자가 HAND으로
@@ -973,6 +992,7 @@ private fun TerminalHubScreen(
                                 onSelect = { onOpen(hub, it) },
                                 onRowLongPress = { rowActionsFor = MacSession(hub, it) },
                                 onProjectLongPress = { removeProjectFor = hub to row.section.project },
+                                under = { info, indent -> subagentsUnder(hub, info, indent) },
                             )
                         }
                         /*
@@ -996,8 +1016,11 @@ private fun TerminalHubScreen(
                             val title = stringResource(if (row.only) R.string.sessions else R.string.sessions_other)
                             SectionHeader("$title (${row.count})")
                         }
-                        is SectionRow.Other -> TerminalRow(row.info, indent = HubOtherRowIndent, onSelect = { onOpen(hub, it) }) {
-                            rowActionsFor = MacSession(hub, it)
+                        is SectionRow.Other -> Column {
+                            TerminalRow(row.info, indent = HubOtherRowIndent, onSelect = { onOpen(hub, it) }) {
+                                rowActionsFor = MacSession(hub, it)
+                            }
+                            subagentsUnder(hub, row.info, HubOtherRowIndent)
                         }
                         SectionRow.Empty -> Text(stringResource(R.string.sessions_empty), Modifier.padding(16.dp))
                     }
@@ -1317,6 +1340,8 @@ private fun ProjectCard(
     onSelect: (String) -> Unit,
     onRowLongPress: (TerminalInfo) -> Unit,
     onProjectLongPress: (WorkspaceProject) -> Unit,
+    /** Drawn right under a session's row, with that row's indent. */
+    under: @Composable (TerminalInfo, androidx.compose.ui.unit.Dp) -> Unit,
 ) {
     val project = section.project
     Card(
@@ -1366,11 +1391,9 @@ private fun ProjectCard(
                         )
                     }
                     folderSection.terminals.forEach { row ->
-                        TerminalRow(
-                            row,
-                            indent = if (showsRow) HubFolderRowIndent else HubProjectRowIndent,
-                            onSelect = onSelect,
-                        ) { onRowLongPress(it) }
+                        val indent = if (showsRow) HubFolderRowIndent else HubProjectRowIndent
+                        TerminalRow(row, indent = indent, onSelect = onSelect) { onRowLongPress(it) }
+                        under(row, indent)
                     }
                 }
                 if (section.terminals.isEmpty() && project.folders.none(project::showsRow)) {
@@ -1830,7 +1853,7 @@ private fun TerminalRowContent(info: TerminalInfo, macName: String?) {
 }
 
 @Composable
-private fun AgentStatus.label(): String = when (this) {
+internal fun AgentStatus.label(): String = when (this) {
     AgentStatus.WORKING -> stringResource(R.string.agent_status_working)
     AgentStatus.BLOCKED -> stringResource(R.string.agent_status_blocked)
     AgentStatus.IDLE -> stringResource(R.string.agent_status_idle)
@@ -1995,7 +2018,8 @@ private fun TerminalSessionScreen(
     fontSizeSp: Int = com.getbeamlink.storage.TERMINAL_FONT_SIZE_DEFAULT_SP,
     onFontSizeChange: (Int) -> Unit = {},
     onBack: () -> Unit,
-    onOpenSwitcher: () -> Unit,
+    /** 상단 화살표: 이 세션의 서브에이전트. */
+    onOpenSubagents: () -> Unit,
     onReconnectDevice: () -> Unit = {},
     /** Sessions of the same folder/project, shown as tabs (stable creation order). */
     tabs: List<TerminalInfo> = emptyList(),
@@ -2577,8 +2601,8 @@ private fun TerminalSessionScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Filled.ExpandMore,
-                            contentDescription = stringResource(R.string.session_switch),
-                            modifier = Modifier.size(28.dp).clickableCard(onOpenSwitcher),
+                            contentDescription = stringResource(R.string.subagents),
+                            modifier = Modifier.size(28.dp).clickableCard(onOpenSubagents),
                         )
                         Spacer(Modifier.width(4.dp))
                         Column {
@@ -3719,121 +3743,6 @@ class ExtraKeyLatch {
         shift = shiftHeld
         cmd = cmdHeld
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TerminalSwitcherSheet(
-    terminals: List<TerminalInfo>,
-    meta: WorkspaceMeta,
-    currentId: String?,
-    onDismiss: () -> Unit,
-    onSelect: (String) -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        val grouping = remember(terminals, meta) { groupByProject(terminals, meta) }
-        val othersTitle = stringResource(if (grouping.projects.isEmpty()) R.string.sessions else R.string.sessions_other)
-        // 프로젝트(워크트리가 여럿이면 "프로젝트 › 워크트리")별 섹션, 기타는 마지막.
-        val sections = buildList {
-            grouping.projects.forEach { project ->
-                val multi = project.folders.size > 1
-                project.folders.filter { it.terminals.isNotEmpty() }.forEach { folder ->
-                    val title = if (multi && !folder.folder.isMain) {
-                        "${project.project.name} › ${folder.folder.name}"
-                    } else {
-                        project.project.name
-                    }
-                    add(title to folder.terminals)
-                }
-            }
-            if (grouping.others.isNotEmpty()) {
-                add(othersTitle to grouping.others)
-            }
-        }
-        LazyColumn(Modifier.heightIn(max = 380.dp).fillMaxWidth()) {
-            sections.forEachIndexed { index, (title, rows) ->
-                item(key = "swh-$index") {
-                    SwitcherSectionHeader("$title (${rows.size})")
-                }
-                items(rows, key = { "swt-${it.id}" }) { info ->
-                    /*
-                     * 변경 전 정책 - 행이 이름 한 줄 + '재시작됨' + 상태 라벨
-                     *   (UNKNOWN='shell')뿐이었다. 허브 목록과 표시가 어긋났다.
-                     * 변경 후 정책 - 허브 행과 같은 정보: 제목(displayName) 아래
-                     *   작업 경로(마지막 두 세그먼트, 모노스페이스), 우측엔 실행
-                     *   중 프로세스(모르면 아는 상태 라벨, 'shell' 숨김).
-                     * 변경 이유 - 상단 타이틀 bottom sheet도 같은 정보를 보게
-                     *   맞춰달라는 사용자 요구(2026-10-31).
-                     * 영향 범위 - 전환 시트 행 표시만.
-                     */
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickableCard { onSelect(info.id) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        StatusDot(info.status)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                info.displayName,
-                                fontWeight = if (info.id == currentId) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val subtitle = info.cwd?.let { cwd ->
-                                cwd.trimEnd('/').split('/').takeLast(2).joinToString("/")
-                            }.orEmpty()
-                            if (subtitle.isNotBlank() || info.restoredWithoutProcess) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (info.restoredWithoutProcess) {
-                                        Text(stringResource(R.string.session_restarted), fontSize = 10.sp, color = StatusWorkingColor, maxLines = 1)
-                                        if (subtitle.isNotBlank()) {
-                                            Text(" · ", style = MaterialTheme.typography.bodySmall, color = StatusIdleColor)
-                                        }
-                                    }
-                                    if (subtitle.isNotBlank()) {
-                                        Text(
-                                            subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontFamily = FontFamily.Monospace,
-                                            color = StatusIdleColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        val trailing = info.process
-                            ?: info.status.label().takeIf { info.status != AgentStatus.UNKNOWN }
-                        if (trailing != null) {
-                            Text(
-                                trailing,
-                                fontSize = 12.sp,
-                                color = if (info.status == AgentStatus.BLOCKED) StatusBlockedColor else StatusIdleColor,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SwitcherSectionHeader(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp),
-    )
 }
 
 // MARK: - TerminalView client (input side)

@@ -71,7 +71,7 @@ class TerminalWorkspaceOpenRequestTest {
     }
 
     private fun sessionScreenShown(): Boolean =
-        compose.onAllNodesWithContentDescription(RuntimeEnvironment.getApplication().getString(R.string.session_switch))
+        compose.onAllNodesWithContentDescription(RuntimeEnvironment.getApplication().getString(R.string.subagents))
             .fetchSemanticsNodes().isNotEmpty()
 
     @After

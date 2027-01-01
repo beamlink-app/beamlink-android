@@ -91,6 +91,10 @@ class TerminalRepository(
         val listRestoring: Boolean? = null,
         /** [transportEpoch] whose [workspaceMeta] answer arrived: equal means the projects are this connection's. */
         val metaEpoch: Long = -1,
+        /** Subagents by terminal id, as of the last answer. */
+        val subagents: Map<String, List<Subagent>> = emptyMap(),
+        /** False once this connection's Mac app said it does not know the question ([refreshSubagents]). */
+        val tellsSubagents: Boolean = true,
     ) {
         /**
          * The list holds every session the Mac will bring back: the Host said it is not
@@ -261,6 +265,9 @@ class TerminalRepository(
                 workspaceMeta = if (otherMac) WorkspaceMeta.EMPTY else it.workspaceMeta,
                 selectedTerminalId = if (otherMac) null else it.selectedTerminalId,
                 listedEpoch = if (otherMac) -1 else it.listedEpoch,
+                subagents = if (otherMac) emptyMap() else it.subagents,
+                // The app may have been updated since the last connection.
+                tellsSubagents = true,
                 attached = true,
                 ready = false,
                 // Whatever failed on the last connection is not this connection's error.
@@ -315,6 +322,7 @@ class TerminalRepository(
                 ready = false,
                 terminals = emptyList(),
                 workspaceMeta = WorkspaceMeta.EMPTY,
+                subagents = emptyMap(),
                 selectedTerminalId = null,
                 listedEpoch = -1,
                 lastError = null,
@@ -338,7 +346,7 @@ class TerminalRepository(
             val empty = !it.attached && it.terminals.isEmpty()
             val sameMac = it.hostFingerprint == null || it.hostFingerprint.equals(mac, ignoreCase = true)
             if (!empty || !sameMac) return@update it
-            it.copy(hostFingerprint = mac, terminals = known.terminals, workspaceMeta = known.workspaceMeta)
+            it.copy(hostFingerprint = mac, terminals = known.terminals, workspaceMeta = known.workspaceMeta, subagents = known.subagents)
         }
     }
 
@@ -851,6 +859,29 @@ class TerminalRepository(
             if (code == "INVALID_REQUEST") {
                 _state.update { if (it.transportEpoch == expectedEpoch) it.copy(metaEpoch = expectedEpoch) else it }
             }
+        }
+    }
+
+    /** Asks the Mac app which subagents its sessions have. Does nothing while no session could have any. */
+    suspend fun refreshSubagents() {
+        val before = state.value
+        if (!before.attached || !before.tellsSubagents) return
+        if (before.terminals.none { it.mayHaveSubagents }) {
+            if (before.subagents.isNotEmpty()) _state.update { it.copy(subagents = emptyMap()) }
+            return
+        }
+        try {
+            val found = SubagentWire.parse(command(MachineOffer.REQUEST_TYPE, SubagentWire.request(), timeoutMs = 8_000))
+            _state.update { if (it.transportEpoch == before.transportEpoch) it.copy(subagents = found) else it }
+        } catch (error: TerminalCommandException) {
+            // An older app; a host without the app; a host before app.call. Anything else may pass: ask again later.
+            if (error.code in setOf("UNKNOWN_METHOD", "TOOL_UNAVAILABLE", "INVALID_REQUEST")) {
+                _state.update { if (it.transportEpoch == before.transportEpoch) it.copy(tellsSubagents = false, subagents = emptyMap()) else it }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            android.util.Log.d("BeamLinkTerminal", "subagents skipped: ${error.message}")
         }
     }
 

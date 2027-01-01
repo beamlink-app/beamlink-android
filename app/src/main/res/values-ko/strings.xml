@@ -462,7 +462,11 @@
     <string name="session_folder_label">작업 폴더 (선택, 예: ~/work/app)</string>
     <string name="session_create">생성</string>
     <string name="session_create_failed">세션 생성 실패: %1$s — Mac 호스트가 최신인지 확인하세요</string>
-    <string name="session_switch">세션 전환</string>
+    <string name="subagents">서브에이전트</string>
+    <string name="subagents_count">서브에이전트 %1$d</string>
+    <string name="subagents_working">%1$d개 작업 중</string>
+    <string name="subagents_none">지금 이 터미널에는 서브에이전트가 없습니다.</string>
+    <string name="subagents_update_mac">이 Mac의 BeamLink를 업데이트하면 서브에이전트를 볼 수 있습니다.</string>
     <string name="session_list">목록</string>
     <string name="session_tab_new">새 탭</string>
     <string name="session_tab_close">%1$s 탭 닫기</string>

@@ -201,7 +201,7 @@ class TerminalSessionFeaturesTest {
     }
 
     private fun sessionTitleShown(): Boolean =
-        compose.onAllNodesWithContentDescription(text(R.string.session_switch)).fetchSemanticsNodes().isNotEmpty()
+        compose.onAllNodesWithContentDescription(text(R.string.subagents)).fetchSemanticsNodes().isNotEmpty()
 
     private fun sent(type: String) = requests.filter { it.optString("type") == type }
 

@@ -465,7 +465,11 @@
     <string name="session_folder_label">Working folder (optional, e.g. ~/work/app)</string>
     <string name="session_create">Create</string>
     <string name="session_create_failed">Couldn\'t create the session: %1$s — check that the Mac host is up to date</string>
-    <string name="session_switch">Switch session</string>
+    <string name="subagents">Subagents</string>
+    <string name="subagents_count">Subagents %1$d</string>
+    <string name="subagents_working">%1$d working</string>
+    <string name="subagents_none">No subagents in this terminal right now.</string>
+    <string name="subagents_update_mac">Update BeamLink on this Mac to see subagents here.</string>
     <string name="session_list">Session list</string>
     <string name="session_tab_new">New tab</string>
     <string name="session_tab_close">Close %1$s tab</string>

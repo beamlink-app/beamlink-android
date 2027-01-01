@@ -84,7 +84,7 @@ class TerminalHubResumeCardTest {
     private fun cardCount() = compose.onAllNodesWithText(label).fetchSemanticsNodes().size
 
     private fun sessionShown() =
-        compose.onAllNodesWithContentDescription(app.getString(R.string.session_switch)).fetchSemanticsNodes().isNotEmpty()
+        compose.onAllNodesWithContentDescription(app.getString(R.string.subagents)).fetchSemanticsNodes().isNotEmpty()
 
     /** Names on the card from top to bottom: the rows between its label and the next title. */
     private fun onCard(vararg names: String): List<String> {
