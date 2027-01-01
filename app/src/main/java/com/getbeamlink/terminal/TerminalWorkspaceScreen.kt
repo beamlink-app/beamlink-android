@@ -323,6 +323,14 @@ fun TerminalWorkspaceScreen(
     BackHandler(enabled = selectedId == null) { onBack() }
 
     val selected = selectedId?.let { id -> hubState.terminals.firstOrNull { it.id == id } }
+    // 이 Mac 에서 최근에 연 세션(이어하기 카드). 이 Mac 의 목록에 있는 세션을 볼 때만 적는다.
+    var recentIds by remember(hubState.hostFingerprint) {
+        mutableStateOf(hubState.hostFingerprint?.let { RecentTerminalStore.load(hubContext, it) }.orEmpty())
+    }
+    LaunchedEffect(selected?.id, hubState.hostFingerprint) {
+        val mac = hubState.hostFingerprint ?: return@LaunchedEffect
+        recentIds = RecentTerminalStore.opened(hubContext, mac, selected?.id ?: return@LaunchedEffect)
+    }
     val sessionGroup = remember(selectedId, hubState.terminals, hubState.workspaceMeta) {
         selectedId?.let { id -> sessionGroupOf(id, groupByProject(hubState.terminals, hubState.workspaceMeta)) }
     }
@@ -374,6 +382,7 @@ fun TerminalWorkspaceScreen(
                 TerminalHubScreen(
                     repository = repository,
                     state = hubState,
+                    resume = recentIds.firstNotNullOfOrNull { id -> hubState.terminals.firstOrNull { it.id == id } },
                     hubListState = hubListState,
                     collapsedProjects = collapsedProjects,
                     onToggleProject = { path ->
@@ -456,6 +465,8 @@ fun TerminalWorkspaceScreen(
 private fun TerminalHubScreen(
     repository: TerminalRepository,
     state: TerminalRepository.HubState,
+    /** 마지막에 쓰던 세션. 없으면 이어하기 카드를 그리지 않는다. */
+    resume: TerminalInfo?,
     /** AnimatedContent 밖에서 들어와 세션 왕복에도 유지되는 목록 스크롤 상태. */
     hubListState: LazyListState,
     collapsedProjects: Set<String>,
@@ -714,6 +725,23 @@ private fun TerminalHubScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
+                    /*
+                     * 이어하기 카드
+                     *
+                     * 변경 전 정책 - 목록은 프로젝트부터 시작해, 쓰던 세션으로 돌아가려면 속한 프로젝트에서 찾아야 했다.
+                     * 변경 후 정책 - 이 Mac 에서 마지막에 쓰던 세션을 맨 위 카드로 한 번 더 보인다. 그 세션이 끝났으면
+                     *   그 전에 쓰던 세션, 없으면 카드도 없다. 누르기와 길게 누르기는 아래 세션 줄과 같다.
+                     * 변경 이유 - 워크스페이스가 첫 화면이라, 하던 일로 한 번에 돌아갈 수 있어야 한다.
+                     * 영향 범위 - 목록 맨 위 한 칸. 프로젝트와 세션의 묶음과 순서는 그대로다.
+                     */
+                    item(key = "resume") {
+                        Column {
+                            // Never empty: the list keeps its place by the first visible item, so a card that
+                            // arrives above it later would land out of sight.
+                            Spacer(Modifier.height(1.dp))
+                            if (resume != null) ResumeCard(resume, onSelect) { rowActionsFor = it }
+                        }
+                    }
                     /*
                      * 변경 전 정책 - 프로젝트마다 헤더 행 + 세션 행이 평평한 목록으로
                      *   이어졌다. 프로젝트 경계가 배경 구분 없이 글자만으로 뭉개졌다.
@@ -1000,6 +1028,37 @@ private fun projectTint(name: String): Color {
     return ProjectTilePalette[sum % ProjectTilePalette.size]
 }
 
+private val HubCardShape = RoundedCornerShape(14.dp)
+
+@Composable
+private fun hubCardColors() = CardDefaults.cardColors(
+    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+)
+
+/** 이어하기 카드: 프로젝트 카드와 같은 모양에 세션 줄 하나. 카드 전체가 눌린다. */
+@Composable
+private fun ResumeCard(info: TerminalInfo, onSelect: (String) -> Unit, onLongSelect: (TerminalInfo) -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp, bottom = 4.dp)
+            .clip(HubCardShape)
+            .selectableCard(onClick = { onSelect(info.id) }, onLongClick = { onLongSelect(info) }),
+        shape = HubCardShape,
+        colors = hubCardColors(),
+    ) {
+        Column(Modifier.padding(6.dp)) {
+            Text(
+                stringResource(R.string.session_continue),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+            )
+            TerminalRowContent(info)
+        }
+    }
+}
+
 /** 프로젝트 카드: 헤더·워크트리·세션 행을 한 장의 카드로 묶는다(요청 4·5). */
 @Composable
 private fun ProjectCard(
@@ -1029,10 +1088,8 @@ private fun ProjectCard(
                 top = 2.dp,
                 bottom = 4.dp,
             ),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        ),
+        shape = HubCardShape,
+        colors = hubCardColors(),
     ) {
         // 카드 내부 좌우 여백: 콘텐츠(헤더·워크트리·세션 행)가 테두리에서
         // 살짝 들어간다. 헤더·행이 각자 갖는 기존 안쪽 여백은 그대로 겹친다.
@@ -1437,59 +1494,65 @@ private fun TerminalRow(
             .clip(RoundedCornerShape(10.dp))
             .selectableCard(onClick = { onSelect(info.id) }, onLongClick = { onLongSelect(info) }),
     ) {
-        Row(Modifier.padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(info.status)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    info.displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                /*
-                 변경 전 정책 - 부제를 agent · cwd 마지막 세그먼트 · command로
-                 구성하고, 우측엔 상태 라벨을 보였다(UNKNOWN은 "shell").
-                 변경 후 정책 - 부제는 그 세션의 작업 경로(마지막 두 세그먼트,
-                 예: auto-money/BeamLink)를 보여주고, 우측엔 실제 실행 중인
-                 프로세스(zsh, vim, node …)를 보여준다. 프로세스를 모르면
-                 아는 상태 라벨만(UNKNOWN "shell"은 숨긴다).
-                 변경 이유 - 사용자 요구: 타이틀=실제 타이틀, 하단=작업 경로,
-                 우측=실행 중 프로세스(2026-10-31).
-                 영향 범위 - 허브 행 표시만. 전환 시트·알림은 그대로.
-                */
-                val subtitle = info.cwd?.let { cwd ->
-                    val parts = cwd.trimEnd('/').split('/')
-                    parts.takeLast(2).joinToString("/")
-                } ?: info.command.orEmpty()
-                if (subtitle.isNotBlank() || info.restoredWithoutProcess) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (info.restoredWithoutProcess) {
-                            Text(stringResource(R.string.session_restarted), fontSize = 11.sp, color = StatusWorkingColor, maxLines = 1)
-                            if (subtitle.isNotBlank()) {
-                                Text(" · ", style = MaterialTheme.typography.bodySmall, color = StatusIdleColor)
-                            }
+        TerminalRowContent(info)
+    }
+}
+
+/** 세션 줄의 내용: 상태 점, 제목, 작업 경로, 실행 중인 프로그램. 이어하기 카드도 같은 내용을 보인다. */
+@Composable
+private fun TerminalRowContent(info: TerminalInfo) {
+    Row(Modifier.padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        StatusDot(info.status)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                info.displayName,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            /*
+             변경 전 정책 - 부제를 agent · cwd 마지막 세그먼트 · command로
+             구성하고, 우측엔 상태 라벨을 보였다(UNKNOWN은 "shell").
+             변경 후 정책 - 부제는 그 세션의 작업 경로(마지막 두 세그먼트,
+             예: auto-money/BeamLink)를 보여주고, 우측엔 실제 실행 중인
+             프로세스(zsh, vim, node …)를 보여준다. 프로세스를 모르면
+             아는 상태 라벨만(UNKNOWN "shell"은 숨긴다).
+             변경 이유 - 사용자 요구: 타이틀=실제 타이틀, 하단=작업 경로,
+             우측=실행 중 프로세스(2026-10-31).
+             영향 범위 - 허브 행 표시만. 전환 시트·알림은 그대로.
+            */
+            val subtitle = info.cwd?.let { cwd ->
+                val parts = cwd.trimEnd('/').split('/')
+                parts.takeLast(2).joinToString("/")
+            } ?: info.command.orEmpty()
+            if (subtitle.isNotBlank() || info.restoredWithoutProcess) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (info.restoredWithoutProcess) {
+                        Text(stringResource(R.string.session_restarted), fontSize = 11.sp, color = StatusWorkingColor, maxLines = 1)
+                        if (subtitle.isNotBlank()) {
+                            Text(" · ", style = MaterialTheme.typography.bodySmall, color = StatusIdleColor)
                         }
-                        Text(subtitle, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = StatusIdleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = StatusIdleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            // 우측: 실행 중 프로세스. 모르면 상태 라벨(UNKNOWN "shell"은 숨김).
-            val trailing = info.process
-                ?: info.status.label().takeIf { info.status != AgentStatus.UNKNOWN }
-            if (trailing != null) {
-                Text(
-                    trailing,
-                    fontSize = 12.sp,
-                    fontWeight = if (info.status == AgentStatus.BLOCKED) FontWeight.Bold else FontWeight.Normal,
-                    color = when (info.status) {
-                        AgentStatus.BLOCKED -> StatusBlockedColor
-                        AgentStatus.WORKING -> StatusWorkingColor
-                        else -> StatusIdleColor
-                    },
-                )
-            }
+        }
+        Spacer(Modifier.width(8.dp))
+        // 우측: 실행 중 프로세스. 모르면 상태 라벨(UNKNOWN "shell"은 숨김).
+        val trailing = info.process
+            ?: info.status.label().takeIf { info.status != AgentStatus.UNKNOWN }
+        if (trailing != null) {
+            Text(
+                trailing,
+                fontSize = 12.sp,
+                fontWeight = if (info.status == AgentStatus.BLOCKED) FontWeight.Bold else FontWeight.Normal,
+                color = when (info.status) {
+                    AgentStatus.BLOCKED -> StatusBlockedColor
+                    AgentStatus.WORKING -> StatusWorkingColor
+                    else -> StatusIdleColor
+                },
+            )
         }
     }
 }

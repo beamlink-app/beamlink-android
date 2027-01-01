@@ -446,6 +446,7 @@
     <string name="terminal_new">New terminal</string>
     <string name="sessions">Sessions</string>
     <string name="sessions_other">Other sessions</string>
+    <string name="session_continue">Continue</string>
     <string name="sessions_empty">No sessions yet. Tap + at the top right to start a shell.\nAdd projects to the workspace on your Mac to see sessions by project here.</string>
     <string name="session_none">No sessions</string>
     <string name="session_restarted">Restarted</string>

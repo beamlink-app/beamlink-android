@@ -443,6 +443,7 @@
     <string name="terminal_new">새 터미널</string>
     <string name="sessions">세션</string>
     <string name="sessions_other">기타 세션</string>
+    <string name="session_continue">이어하기</string>
     <string name="sessions_empty">아직 세션이 없어요. 오른쪽 위 + 를 누르면 shell이 바로 시작돼요.\nMac 워크스페이스에 프로젝트를 추가하면 여기서도 프로젝트별로 보여요.</string>
     <string name="session_none">세션 없음</string>
     <string name="session_restarted">재시작됨</string>
