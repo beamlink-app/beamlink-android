@@ -701,8 +701,9 @@ private fun TerminalHubScreen(
             }
         },
     ) { padding ->
-        // 허브 영역 gutter: 좌우 4dp·상하 4dp(피드백, 2026-10-31).
-        Column(Modifier.fillMaxSize().padding(padding).padding(4.dp)) {
+        // 허브 영역 gutter: 좌우·아래 4dp(피드백, 2026-10-31). 위쪽 여백은 목록 안에 둔다: 밖에 두면 올라가는 카드가
+        // 상단 막대에 닿기 전에 잘려 그 사이로 어두운 띠가 보인다.
+        Column(Modifier.fillMaxSize().padding(padding).padding(start = 4.dp, end = 4.dp, bottom = 4.dp)) {
             state.lastError?.let {
                 Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Text(stringResource(R.string.error_detail, it), Modifier.padding(12.dp), color = StatusBlockedColor, fontSize = 13.sp)
@@ -723,7 +724,7 @@ private fun TerminalHubScreen(
                 LazyColumn(
                     state = hubListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                 ) {
                     /*
                      * 이어하기 카드
@@ -740,6 +741,22 @@ private fun TerminalHubScreen(
                             // arrives above it later would land out of sight.
                             Spacer(Modifier.height(1.dp))
                             if (resume != null) ResumeCard(resume, onSelect) { rowActionsFor = it }
+                        }
+                    }
+                    /*
+                     * 입력 필요 목록
+                     *
+                     * 변경 전 정책 - 답을 기다리는 세션은 속한 프로젝트 안에서만 앞쪽에 보였다. 접어 둔 프로젝트나 아래쪽
+                     *   프로젝트에 있으면 펼치고 내려야 알 수 있었다.
+                     * 변경 후 정책 - 답을 기다리는 세션을 프로젝트와 상관없이 위에 모아 한 번 더 보인다. 이어하기 카드에 이미
+                     *   나온 세션은 뺀다. 없으면 제목도 없다.
+                     * 변경 이유 - 첫 화면에서 지금 답해야 할 것이 바로 보여야 한다.
+                     * 영향 범위 - 이어하기 카드와 프로젝트 사이. 프로젝트 안의 줄과 순서는 그대로다.
+                     */
+                    val needsInput = state.terminals.filter { it.status == AgentStatus.BLOCKED && it.id != resume?.id }
+                    if (needsInput.isNotEmpty()) {
+                        item(key = "needs-input") {
+                            NeedsInputCard(needsInput, onSelect) { rowActionsFor = it }
                         }
                     }
                     /*
@@ -1055,6 +1072,28 @@ private fun ResumeCard(info: TerminalInfo, onSelect: (String) -> Unit, onLongSel
                 modifier = Modifier.padding(start = 6.dp, top = 2.dp),
             )
             TerminalRowContent(info)
+        }
+    }
+}
+
+/** 답을 기다리는 세션 모음: 제목과, 프로젝트 카드와 같은 모양에 세션 줄들. */
+@Composable
+private fun NeedsInputCard(
+    terminals: List<TerminalInfo>,
+    onSelect: (String) -> Unit,
+    onLongSelect: (TerminalInfo) -> Unit,
+) {
+    Column {
+        SectionHeader("${stringResource(R.string.agent_status_blocked)} (${terminals.size})")
+        Card(
+            // Set apart from the project cards below, which have no title of their own.
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 14.dp),
+            shape = HubCardShape,
+            colors = hubCardColors(),
+        ) {
+            Column(Modifier.padding(6.dp)) {
+                terminals.forEach { TerminalRow(it, indent = 0.dp, onSelect = onSelect, onLongSelect = onLongSelect) }
+            }
         }
     }
 }

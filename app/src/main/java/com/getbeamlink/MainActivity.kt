@@ -3367,6 +3367,10 @@ fun MainContent(
     LaunchedEffect(workspaceRequest) {
         val request = workspaceRequest ?: return@LaunchedEffect
         onWorkspaceRequestHandled()
+        if (request == WorkspaceRequest.SWITCH) {
+            onShowDeviceSwitcherChange(true)
+            return@LaunchedEffect
+        }
         val fingerprint = currentMacFingerprint(
             devices = devices,
             connected = isConnected,
@@ -3391,6 +3395,7 @@ fun MainContent(
                 focusedDeviceFingerprint = device.fingerprint
                 onShowDeviceListChange(true)
             }
+            WorkspaceRequest.SWITCH -> Unit // Opened above: it needs no record.
         }
     }
 
@@ -4380,10 +4385,12 @@ private fun HomeDeviceRow(
                 .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
                 .padding(8.dp),
         )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // Without its own line height every line here would be as tall as body text (24sp).
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = device.alias ?: device.deviceName,
                 fontSize = 15.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -4391,12 +4398,14 @@ private fun HomeDeviceRow(
             Text(
                 text = "${device.macAddress}:${device.port}",
                 fontSize = 12.sp,
+                lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
             Text(
                 text = "Fingerprint ${device.fingerprint.takeLast(8)}",
                 fontSize = 11.sp,
+                lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )

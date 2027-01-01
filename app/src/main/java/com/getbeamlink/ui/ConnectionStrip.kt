@@ -1,7 +1,8 @@
 package com.getbeamlink.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +39,7 @@ import com.getbeamlink.R
 import com.getbeamlink.model.PairedDevice
 
 /** 얇은 연결 줄에서 누른 것. 연결을 맡은 화면(MainContent)이 처리한다. */
-enum class WorkspaceRequest { SCREEN, RECONNECT, WAKE, MANAGE }
+enum class WorkspaceRequest { SCREEN, RECONNECT, WAKE, SWITCH, MANAGE }
 
 /**
  * 워크스페이스가 지금 보여 주는 Mac 의 지문. 붙어 있으면 붙은 Mac, 아니면 걸고 있거나 다시 걸 Mac,
@@ -53,10 +54,19 @@ fun currentMacFingerprint(
     ?: lastConnectedFingerprint.takeIf { it.isNotEmpty() }
     ?: devices.filter { it.authToken != null }.maxByOrNull { it.lastConnectedAt }?.fingerprint
 
-/**
- * 워크스페이스 상단 막대 바로 밑의 얇은 연결 줄: 지금 Mac, 연결 상태, 주소. 누르면 기기 관리를 연다.
- * 붙어 있으면 화면 연결 단추, 끊겼으면 재연결(깨우기 주소를 아는 Mac 은 깨우기도)을 둔다.
+/*
+ * 연결 정보를 눌렀을 때
+ *
+ * 변경 전 정책 - 누르면 기기 관리에서 지금 Mac 을 열었다.
+ * 변경 후 정책 - 누르면 기기 변경 시트, 길게 누르면 기기 관리에서 지금 Mac 을 연다.
+ * 변경 이유 - 여기서는 Mac 을 바꾸는 일이 더 잦다. 시트의 기기 카드도 길게 누르면 기기 관리다.
+ * 영향 범위 - 연결 줄의 이름·상태·주소 부분. 화면 연결·재연결·깨우기 단추는 그대로다.
  */
+/**
+ * 워크스페이스 상단 막대 바로 밑의 얇은 연결 줄: 지금 Mac, 연결 상태, 주소. 누르면 기기 변경 시트, 길게 누르면
+ * 기기 관리를 연다. 붙어 있으면 화면 연결 단추, 끊겼으면 재연결(깨우기 주소를 아는 Mac 은 깨우기도)을 둔다.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConnectionStrip(
     name: String,
@@ -87,7 +97,12 @@ fun ConnectionStrip(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clickable(onClickLabel = stringResource(R.string.device_list_title)) { onRequest(WorkspaceRequest.MANAGE) }
+                    .combinedClickable(
+                        onClickLabel = stringResource(R.string.device_switch_title),
+                        onLongClickLabel = stringResource(R.string.device_list_title),
+                        onLongClick = { onRequest(WorkspaceRequest.MANAGE) },
+                        onClick = { onRequest(WorkspaceRequest.SWITCH) },
+                    )
                     .padding(start = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -125,7 +140,7 @@ fun ConnectionStrip(
                     )
                 }
             }
-            // Keeps the play button's place while dialling: a second tap there must not open device management.
+            // Keeps the play button's place while dialling: a second tap there must not open the device switcher.
             if (state == ConnectionState.CONNECTING) Spacer(Modifier.width(48.dp))
             if (down) {
                 if (canWake) StripButton(stringResource(R.string.wake_mac_action)) { onRequest(WorkspaceRequest.WAKE) }
@@ -143,6 +158,7 @@ fun ConnectionStrip(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        HorizontalDivider()
     }
 }
 

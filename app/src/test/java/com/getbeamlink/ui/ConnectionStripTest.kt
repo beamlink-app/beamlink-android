@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -56,8 +57,20 @@ class ConnectionStripTest {
         compose.onNodeWithContentDescription(text(R.string.connect_screen)).performClick()
         compose.waitForIdle()
 
-        assertEquals(listOf(WorkspaceRequest.MANAGE, WorkspaceRequest.SCREEN), requests)
+        assertEquals(listOf(WorkspaceRequest.SWITCH, WorkspaceRequest.SCREEN), requests)
         assertEquals(0, count(R.string.reconnect))
+    }
+
+    @Test
+    fun holdingTheMacOpensItsDetailsInAnyState() {
+        show()
+        ConnectionState.entries.forEach { next ->
+            state = next
+            compose.waitForIdle()
+            compose.onNodeWithText("Studio", substring = true).performTouchInput { longClick() }
+        }
+        compose.waitForIdle()
+        assertEquals(ConnectionState.entries.map { WorkspaceRequest.MANAGE }, requests)
     }
 
     @Test

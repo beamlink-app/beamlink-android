@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.getbeamlink.BeamLinkTheme
 import com.getbeamlink.R
@@ -24,7 +25,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The card on top of the workspace list: the session last used on this Mac. */
+/** The top of the workspace list: the session last used on this Mac, then the ones waiting for an answer. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 // The session screen hosts a real TerminalView: it needs real font metrics.
@@ -37,8 +38,8 @@ class TerminalHubResumeCardTest {
     private val label get() = app.getString(R.string.session_continue)
     private lateinit var dispatcher: OnBackPressedDispatcher
 
-    /** A Mac whose session list is whatever [sessions] holds when it is asked. */
-    private fun show(mac: String, sessions: Map<String, String>): TerminalRepository {
+    /** A Mac with [sessions] (id to name), the [waiting] ones stopped for an answer. */
+    private fun show(mac: String, sessions: Map<String, String>, waiting: Set<String> = emptySet()): TerminalRepository {
         val repository = TerminalRepository()
         repository.attach(
             TerminalRepository.CommandSender { message ->
@@ -47,7 +48,12 @@ class TerminalHubResumeCardTest {
                 if (body.optString("type") == "terminal.list") {
                     data.put(
                         "terminals",
-                        JSONArray(sessions.map { (id, name) -> JSONObject().put("terminalId", id).put("label", name) }),
+                        JSONArray(
+                            sessions.map { (id, name) ->
+                                JSONObject().put("terminalId", id).put("label", name)
+                                    .put("status", if (id in waiting) "blocked" else "idle")
+                            },
+                        ),
                     )
                 }
                 repository.onControlMessage(
@@ -119,6 +125,34 @@ class TerminalHubResumeCardTest {
         RecentTerminalStore.opened(app, "CC:DD", "w5")
         val repository = show("AA:BB", mapOf("w5" to "api", "w6" to "web"))
         assertEquals(0, cardCount())
+        repository.detach()
+    }
+
+    private fun waitingTitle(count: Int) = "${app.getString(R.string.agent_status_blocked)} ($count)"
+
+    private fun count(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().size
+
+    @Test
+    fun sessionsWaitingForAnAnswerAreGatheredOnTop() {
+        RecentTerminalStore.opened(app, "AA:BB", "w5")
+        val repository = show("AA:BB", mapOf("w5" to "api", "w6" to "web", "w7" to "docs"), waiting = setOf("w5", "w7"))
+
+        // "api" waits too, but the card above already shows it.
+        compose.onNodeWithText(waitingTitle(1)).assertIsDisplayed()
+        assertEquals("once on top, once in its place", 2, count("docs"))
+        assertEquals(1, count("web"))
+        compose.onAllNodesWithText("docs")[0].performClick()
+        compose.waitUntil(5_000) { sessionShown() }
+        assertEquals("w7", RecentTerminalStore.load(app, "AA:BB").first())
+        repository.detach()
+    }
+
+    @Test
+    fun withNothingElseWaitingThereIsNoTitleForIt() {
+        RecentTerminalStore.opened(app, "AA:BB", "w5")
+        val repository = show("AA:BB", mapOf("w5" to "api", "w6" to "web"), waiting = setOf("w5"))
+        assertEquals(1, cardCount())
+        assertEquals(0, count(waitingTitle(0)) + count(waitingTitle(1)))
         repository.detach()
     }
 
