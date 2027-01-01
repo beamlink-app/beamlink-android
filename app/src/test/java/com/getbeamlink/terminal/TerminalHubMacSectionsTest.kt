@@ -45,6 +45,7 @@ class TerminalHubMacSectionsTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private lateinit var dispatcher: OnBackPressedDispatcher
     private var showMac by mutableStateOf<ShowMacRequest?>(null)
+    private var addDeviceTaps = 0
 
     private inner class FakeMac(val id: String, val sessions: Map<String, String>, val waiting: Set<String> = emptySet()) {
         val commands = CopyOnWriteArrayList<JSONObject>()
@@ -99,6 +100,7 @@ class TerminalHubMacSectionsTest {
                     },
                     showMac = showMac,
                     onMacShown = { showMac = null },
+                    onAddDevice = { addDeviceTaps++ },
                     onBack = {},
                 )
             }
@@ -169,6 +171,21 @@ class TerminalHubMacSectionsTest {
         compose.onNodeWithText("${app.getString(R.string.agent_status_blocked)} (1)").assertIsDisplayed()
         assertEquals("its two rows on top say where they are", 2, tops("Mac BB").size)
         assertEquals(2, tops("Mac AA").size)
+    }
+
+    @Test
+    fun addingADeviceIsBelowTheLastSectionAlsoWhenAllAreFolded() {
+        show(FakeMac("AA", mapOf("w5" to "api")), FakeMac("BB", mapOf("w6" to "web")))
+        val add = app.getString(R.string.add_device)
+        assertTrue(tops("web").single() < tops(add).single())
+
+        compose.onNodeWithText("title AA").performClick()
+        compose.onNodeWithText("title BB").performClick()
+        compose.waitForIdle()
+        assertEquals(0, tops("api").size + tops("web").size)
+        assertTrue(tops("title BB").single() < tops(add).single())
+        compose.onNodeWithText(add).assertIsDisplayed().performClick()
+        assertEquals(1, addDeviceTaps)
     }
 
     @Test

@@ -99,8 +99,12 @@
     <string name="move_confirm">%1$s 을(를) 여기로 이동할까요?</string>
     <string name="item_count">%1$d개 항목</string>
 
-    <!-- Settings: Mac host section -->
-    <string name="settings_mac_host">Mac 호스트</string>
+    <!-- Settings: first page -->
+    <string name="settings_workspace">워크스페이스</string>
+    <string name="settings_workspace_desc">터미널과 프로젝트</string>
+    <string name="settings_terminal_toolbar_desc">키를 추가하고 행 배치를 바꿀 수 있어요</string>
+    <string name="settings_screen">화면 연결 설정</string>
+    <string name="settings_screen_desc">화질, 소리, 화면 가리기, 종료할 때 동작</string>
     <string name="settings_mac_host_desc">Mac에 호스트 앱을 설치해야 연결할 수 있습니다</string>
     <string name="settings_open_download">다운로드 페이지 열기</string>
     <string name="settings_share">공유하기</string>
@@ -110,7 +114,6 @@
     <string name="settings_version">버전</string>
     <string name="settings_contact">문의</string>
     <string name="settings_contact_desc">버그, 기능 제안, 도움말</string>
-    <string name="settings_email">이메일 보내기</string>
 
     <!-- Settings screen: performance -->
     <string name="perf_mode_fast">Fast</string>

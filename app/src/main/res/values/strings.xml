@@ -99,8 +99,12 @@
     <string name="move_confirm">Move %1$s here?</string>
     <string name="item_count">%1$d items</string>
 
-    <!-- Settings: Mac host section -->
-    <string name="settings_mac_host">Mac Host</string>
+    <!-- Settings: first page -->
+    <string name="settings_workspace">Workspace</string>
+    <string name="settings_workspace_desc">Terminals and projects</string>
+    <string name="settings_terminal_toolbar_desc">Add keys and arrange the rows</string>
+    <string name="settings_screen">Screen connection settings</string>
+    <string name="settings_screen_desc">Quality, sound, hiding the screen, what happens on disconnect</string>
     <string name="settings_mac_host_desc">Install the host app on your Mac to connect</string>
     <string name="settings_open_download">Open download page</string>
     <string name="settings_share">Share</string>
@@ -110,7 +114,6 @@
     <string name="settings_version">Version</string>
     <string name="settings_contact">Contact</string>
     <string name="settings_contact_desc">Bugs, feature ideas, help</string>
-    <string name="settings_email">Send email</string>
 
     <!-- Settings screen: performance -->
     <string name="perf_mode_fast">Fast</string>

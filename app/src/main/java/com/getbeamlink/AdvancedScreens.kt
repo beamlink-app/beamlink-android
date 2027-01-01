@@ -109,16 +109,27 @@ import com.getbeamlink.video.VideoCodec
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/*
+ * 설정의 순서와 묶음
+ *
+ * 변경 전 정책 - 카드 15장이 한 화면에 이어져 있었다. 언어 다음에 화면 연결의 화질·소리·가리기가 오고, 터미널과 기기는
+ *   한참 내려야 나왔다.
+ * 변경 후 정책 - 첫 화면은 워크스페이스, Mac, 신뢰하는 기기, 언어, 앱 정보, 법적 고지 순서다. 화면 연결에만 쓰는 항목은
+ *   Mac 의 화면 연결 설정([ScreenSettingsScreen]) 안에, 터미널 하단 키 바 편집은 워크스페이스 안
+ *   ([TerminalToolbarSettingsScreen])에 둔다. Mac 앱 다운로드는 Mac 에, 공유와 문의는 앱 정보에 묶는다.
+ * 변경 이유 - 터미널 워크스페이스를 주로 쓰므로 그쪽 항목이 먼저 보이고, 자주 바꾸지 않는 화질 항목은 모여 있어야 한다.
+ * 영향 범위 - 항목의 위치만. 없앤 항목은 없고, 저장된 값과 각 항목의 모양·동작은 그대로다.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     devices: List<PairedDevice>,
-    hevcSupported: Boolean,
-    fps120Supported: Boolean,
     onSettingsChange: (AppSettings) -> Unit,
     onToggleTrusted: (PairedDevice, Boolean) -> Unit,
     onBack: () -> Unit,
+    onOpenScreenSettings: () -> Unit,
+    onOpenTerminalToolbar: () -> Unit,
     onOpenOpenSource: () -> Unit,
     onOpenDiagnostics: () -> Unit,
 ) {
@@ -146,6 +157,70 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             SectionCard(
+                title = stringResource(R.string.settings_workspace),
+                subtitle = stringResource(R.string.settings_workspace_desc),
+            ) {
+                SettingsActionRow(
+                    label = stringResource(R.string.terminal_toolbar_title),
+                    description = stringResource(R.string.settings_terminal_toolbar_desc),
+                    onClick = onOpenTerminalToolbar,
+                )
+            }
+
+            SectionCard(
+                title = "Mac",
+                subtitle = stringResource(R.string.settings_mac_host_desc),
+            ) {
+                SettingsActionRow(
+                    label = stringResource(R.string.settings_screen),
+                    description = stringResource(R.string.settings_screen_desc),
+                    onClick = onOpenScreenSettings,
+                )
+                SettingsActionRow(
+                    label = stringResource(R.string.settings_open_download),
+                    description = BeamLinkLinks.MAC_DOWNLOAD,
+                ) {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(BeamLinkLinks.MAC_DOWNLOAD))
+                        )
+                    }
+                }
+            }
+
+            SectionCard(
+                title = stringResource(R.string.trusted_title),
+                subtitle = stringResource(R.string.trusted_subtitle),
+            ) {
+                if (devices.isEmpty()) {
+                    Text(stringResource(R.string.trusted_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    devices.forEach { device ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(device.deviceName, fontWeight = FontWeight.Medium)
+                                Text(
+                                    device.macAddress,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = device.isTrusted,
+                                onCheckedChange = { onToggleTrusted(device, it) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            SectionCard(
                 title = stringResource(R.string.language_title),
                 subtitle = "",
             ) {
@@ -169,6 +244,122 @@ fun SettingsScreen(
                 )
             }
 
+            SectionCard(
+                title = stringResource(R.string.settings_app_info),
+                subtitle = stringResource(R.string.settings_installed_version),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.settings_version), color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        text = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                SettingsActionRow(
+                    label = stringResource(R.string.diagnostics),
+                    description = stringResource(R.string.diag_connection_stats),
+                ) {
+                    onOpenDiagnostics()
+                }
+                val shareTitle = stringResource(R.string.settings_share)
+                val shareText = stringResource(R.string.settings_share_text, BeamLinkLinks.HOMEPAGE)
+                SettingsActionRow(
+                    label = shareTitle,
+                    description = stringResource(R.string.settings_share_desc),
+                ) {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                    }
+                    runCatching {
+                        context.startActivity(Intent.createChooser(share, shareTitle))
+                    }
+                }
+                SettingsActionRow(
+                    label = stringResource(R.string.settings_contact),
+                    description = stringResource(R.string.settings_contact_desc) + "\n" + SUPPORT_EMAIL,
+                ) {
+                    val mail = Intent(Intent.ACTION_SENDTO).apply {
+                        data = Uri.parse("mailto:$SUPPORT_EMAIL")
+                        putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.settings_email_subject))
+                    }
+                    runCatching {
+                        context.startActivity(mail)
+                    }
+                }
+            }
+
+            SectionCard(
+                title = stringResource(R.string.settings_legal),
+                subtitle = stringResource(R.string.settings_legal_desc),
+            ) {
+                SettingsActionRow(
+                    label = stringResource(R.string.settings_terms),
+                    description = "https://getbeamlink.com",
+                ) {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://getbeamlink.com/terms"))
+                        )
+                    }
+                }
+                SettingsActionRow(
+                    label = stringResource(R.string.settings_privacy),
+                    description = "https://getbeamlink.com",
+                ) {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://getbeamlink.com/privacy"))
+                        )
+                    }
+                }
+                SettingsActionRow(
+                    label = stringResource(R.string.settings_open_source),
+                    description = stringResource(R.string.settings_open_source_desc),
+                ) {
+                    onOpenOpenSource()
+                }
+            }
+        }
+    }
+}
+
+/** 설정 › Mac › 화면 연결 설정: Mac 화면을 볼 때만 쓰는 항목들. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScreenSettingsScreen(
+    settings: AppSettings,
+    hevcSupported: Boolean,
+    fps120Supported: Boolean,
+    onSettingsChange: (AppSettings) -> Unit,
+    onBack: () -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.settings_screen), fontWeight = FontWeight.SemiBold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             SectionCard(
                 title = stringResource(R.string.perf_mode),
                 subtitle = stringResource(R.string.perf_mode_desc),
@@ -529,20 +720,6 @@ fun SettingsScreen(
             }
 
             SectionCard(
-                title = stringResource(R.string.terminal_toolbar_title),
-                subtitle = stringResource(R.string.terminal_toolbar_subtitle),
-            ) {
-                ToolbarLayoutEditor(
-                    catalog = TerminalToolbarCatalog,
-                    customKeys = settings.terminalToolbarCustomKeys,
-                    rows = settings.terminalToolbarRows,
-                    onLayoutChange = { keys, rows ->
-                        onSettingsChange(settings.copy(terminalToolbarCustomKeys = keys, terminalToolbarRows = rows))
-                    },
-                )
-            }
-
-            SectionCard(
                 title = stringResource(R.string.pointer_title),
                 subtitle = stringResource(R.string.pointer_subtitle),
             ) {
@@ -564,141 +741,51 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
+    }
+}
 
+/** 설정 › 워크스페이스 › 터미널 하단 키 바. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TerminalToolbarSettingsScreen(
+    settings: AppSettings,
+    onSettingsChange: (AppSettings) -> Unit,
+    onBack: () -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.terminal_toolbar_title), fontWeight = FontWeight.SemiBold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+        ) {
             SectionCard(
-                title = stringResource(R.string.trusted_title),
-                subtitle = stringResource(R.string.trusted_subtitle),
+                title = stringResource(R.string.terminal_toolbar_title),
+                subtitle = stringResource(R.string.terminal_toolbar_subtitle),
             ) {
-                if (devices.isEmpty()) {
-                    Text(stringResource(R.string.trusted_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    devices.forEach { device ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(device.deviceName, fontWeight = FontWeight.Medium)
-                                Text(
-                                    device.macAddress,
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = device.isTrusted,
-                                onCheckedChange = { onToggleTrusted(device, it) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            SectionCard(
-                title = stringResource(R.string.settings_mac_host),
-                subtitle = stringResource(R.string.settings_mac_host_desc),
-            ) {
-                SettingsActionRow(
-                    label = stringResource(R.string.settings_open_download),
-                    description = BeamLinkLinks.MAC_DOWNLOAD,
-                ) {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(BeamLinkLinks.MAC_DOWNLOAD))
-                        )
-                    }
-                }
-                val shareTitle = stringResource(R.string.settings_share)
-                val shareText = stringResource(R.string.settings_share_text, BeamLinkLinks.HOMEPAGE)
-                SettingsActionRow(
-                    label = shareTitle,
-                    description = stringResource(R.string.settings_share_desc),
-                ) {
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, shareText)
-                    }
-                    runCatching {
-                        context.startActivity(Intent.createChooser(share, shareTitle))
-                    }
-                }
-            }
-
-            SectionCard(
-                title = stringResource(R.string.settings_app_info),
-                subtitle = stringResource(R.string.settings_installed_version),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.settings_version), color = MaterialTheme.colorScheme.onSurface)
-                    Text(
-                        text = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                SettingsActionRow(
-                    label = stringResource(R.string.diagnostics),
-                    description = stringResource(R.string.diag_connection_stats),
-                ) {
-                    onOpenDiagnostics()
-                }
-            }
-
-
-            SectionCard(
-                title = stringResource(R.string.settings_legal),
-                subtitle = stringResource(R.string.settings_legal_desc),
-            ) {
-                SettingsActionRow(
-                    label = stringResource(R.string.settings_terms),
-                    description = "https://getbeamlink.com",
-                ) {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://getbeamlink.com/terms"))
-                        )
-                    }
-                }
-                SettingsActionRow(
-                    label = stringResource(R.string.settings_privacy),
-                    description = "https://getbeamlink.com",
-                ) {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://getbeamlink.com/privacy"))
-                        )
-                    }
-                }
-                SettingsActionRow(
-                    label = stringResource(R.string.settings_open_source),
-                    description = stringResource(R.string.settings_open_source_desc),
-                ) {
-                    onOpenOpenSource()
-                }
-            }
-
-            SectionCard(
-                title = stringResource(R.string.settings_contact),
-                subtitle = stringResource(R.string.settings_contact_desc),
-            ) {
-                SettingsActionRow(
-                    label = stringResource(R.string.settings_email),
-                    description = SUPPORT_EMAIL,
-                ) {
-                    val mail = Intent(Intent.ACTION_SENDTO).apply {
-                        data = Uri.parse("mailto:$SUPPORT_EMAIL")
-                        putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.settings_email_subject))
-                    }
-                    runCatching {
-                        context.startActivity(mail)
-                    }
-                }
+                ToolbarLayoutEditor(
+                    catalog = TerminalToolbarCatalog,
+                    customKeys = settings.terminalToolbarCustomKeys,
+                    rows = settings.terminalToolbarRows,
+                    onLayoutChange = { keys, rows ->
+                        onSettingsChange(settings.copy(terminalToolbarCustomKeys = keys, terminalToolbarRows = rows))
+                    },
+                )
             }
         }
     }

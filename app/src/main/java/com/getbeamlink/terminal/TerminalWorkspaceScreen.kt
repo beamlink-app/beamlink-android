@@ -144,6 +144,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.sp
 import com.getbeamlink.protocol.FileEntry
+import com.getbeamlink.AddDeviceButton
 import com.getbeamlink.BeamLinkAppBarTitle
 import com.getbeamlink.ui.AlertInboxButton
 import com.getbeamlink.ui.AlertInboxSheet
@@ -277,6 +278,8 @@ fun TerminalWorkspaceScreen(
     onFontSizeChange: (Int) -> Unit = {},
     /** 목록 상단 막대의 기기 단추(기기 변경). */
     onOpenDevices: () -> Unit = {},
+    /** 마지막 Mac 섹션 밑의 기기 추가. */
+    onAddDevice: () -> Unit = {},
     /** 목록 상단 막대의 설정 단추. */
     onOpenSettings: () -> Unit = {},
     /** 섹션이 될 Mac 들. 비어 있으면 [repository] 하나만 보인다. */
@@ -508,6 +511,7 @@ fun TerminalWorkspaceScreen(
                     onOpen = openSession,
                     onOpenAlerts = { showAlerts = true },
                     onOpenDevices = onOpenDevices,
+                    onAddDevice = onAddDevice,
                     onOpenSettings = onOpenSettings,
                 )
             }
@@ -666,6 +670,7 @@ private fun TerminalHubScreen(
     onOpen: (MacHub, String) -> Unit,
     onOpenAlerts: () -> Unit,
     onOpenDevices: () -> Unit,
+    onAddDevice: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val state = main.state
@@ -1052,6 +1057,8 @@ private fun TerminalHubScreen(
                     }
                     item(key = "end-${hub.key}") { Spacer(Modifier.height(8.dp)) }
                     }
+                    // Stays when every section is folded or out of reach.
+                    item(key = "add-device") { AddDeviceButton(onAddDevice, HubGutter.padding(vertical = 8.dp)) }
                 }
             }
         }

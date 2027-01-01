@@ -781,7 +781,7 @@ fun BeamLinkApp(
 
     fun goBack() {
         currentRoute = when (currentRoute) {
-            AppRoute.OPEN_SOURCE.name -> AppRoute.SETTINGS.name
+            AppRoute.OPEN_SOURCE.name, AppRoute.SCREEN_SETTINGS.name, AppRoute.TERMINAL_TOOLBAR.name -> AppRoute.SETTINGS.name
             AppRoute.DIAGNOSTICS.name -> diagnosticsFrom
             AppRoute.SETTINGS.name -> settingsFrom
             else -> AppRoute.MAIN.name
@@ -1096,16 +1096,28 @@ fun BeamLinkApp(
                     AppRoute.SETTINGS.name -> SettingsScreen(
                         settings = appSettings,
                         devices = devices,
-                        hevcSupported = hevcSupported,
-                        fps120Supported = fps120Supported,
                         onSettingsChange = { saveSettings(it) },
                         onToggleTrusted = { device, trusted ->
                             deviceStorage.setTrusted(device, trusted)
                             refreshDevices()
                         },
                         onBack = { goBack() },
+                        onOpenScreenSettings = { currentRoute = AppRoute.SCREEN_SETTINGS.name },
+                        onOpenTerminalToolbar = { currentRoute = AppRoute.TERMINAL_TOOLBAR.name },
                         onOpenOpenSource = { currentRoute = AppRoute.OPEN_SOURCE.name },
                         onOpenDiagnostics = { openDiagnostics() },
+                    )
+                    AppRoute.SCREEN_SETTINGS.name -> ScreenSettingsScreen(
+                        settings = appSettings,
+                        hevcSupported = hevcSupported,
+                        fps120Supported = fps120Supported,
+                        onSettingsChange = { saveSettings(it) },
+                        onBack = { goBack() },
+                    )
+                    AppRoute.TERMINAL_TOOLBAR.name -> TerminalToolbarSettingsScreen(
+                        settings = appSettings,
+                        onSettingsChange = { saveSettings(it) },
+                        onBack = { goBack() },
                     )
                     AppRoute.DIAGNOSTICS.name -> DiagnosticsScreen(
                         client = client,
@@ -1178,6 +1190,10 @@ fun BeamLinkApp(
                                         saveSettings(appSettings.copy(terminalFontSizeSp = size))
                                     },
                                     onOpenDevices = { showDeviceSwitcher = true },
+                                    onAddDevice = {
+                                        pendingQRPayload = null
+                                        showQRScanner = true
+                                    },
                                     onOpenSettings = { openSettings() },
                                     macs = workspaceMacs(
                                         devices = devices,
@@ -4689,15 +4705,21 @@ internal fun DeviceSwitcherContent(
                 )
             }
         }
-        OutlinedButton(
-            onClick = onAddDevice,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-        ) {
-            Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(stringResource(R.string.add_device))
-        }
+        AddDeviceButton(onAddDevice)
+    }
+}
+
+/** 기기 추가(QR 스캔). 기기 변경 시트의 맨 아래와 워크스페이스의 마지막 Mac 섹션 밑에 둔다. */
+@Composable
+internal fun AddDeviceButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(stringResource(R.string.add_device))
     }
 }
 
@@ -6972,7 +6994,7 @@ private fun navTransitionSpec(from: String, to: String): ContentTransform =
 private fun navDepth(route: String): Int = when (route) {
     AppRoute.TERMINALS.name -> 1
     AppRoute.SETTINGS.name -> 2
-    AppRoute.DIAGNOSTICS.name, AppRoute.OPEN_SOURCE.name -> 3
+    AppRoute.DIAGNOSTICS.name, AppRoute.OPEN_SOURCE.name, AppRoute.SCREEN_SETTINGS.name, AppRoute.TERMINAL_TOOLBAR.name -> 3
     else -> 0
 }
 
@@ -6983,6 +7005,8 @@ private enum class AppRoute {
     DEVICES,
     TERMINALS,
     OPEN_SOURCE,
+    SCREEN_SETTINGS,
+    TERMINAL_TOOLBAR,
 }
 
 /**
