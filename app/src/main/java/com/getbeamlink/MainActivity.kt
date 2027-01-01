@@ -200,8 +200,10 @@ import com.getbeamlink.protocol.FileOperation
 import com.getbeamlink.protocol.MonitorInfo
 import com.getbeamlink.FileTextDocument
 import com.getbeamlink.FileTextViewerScreen
+import com.getbeamlink.push.PushPayload
 import com.getbeamlink.push.PushRegistration
 import com.getbeamlink.push.PushStore
+import com.getbeamlink.terminal.AgentPopups
 import com.getbeamlink.terminal.MachineOffer
 import com.getbeamlink.terminal.MacWebUrls
 import com.getbeamlink.terminal.SessionOpenRequest
@@ -209,6 +211,7 @@ import com.getbeamlink.terminal.SessionOpenRequests
 import com.getbeamlink.terminal.TerminalHub
 import com.getbeamlink.terminal.TerminalRepository
 import com.getbeamlink.terminal.TerminalWorkspaceScreen
+import com.getbeamlink.ui.AgentPopupHost
 import com.getbeamlink.ui.ConnectionStrip
 import com.getbeamlink.ui.CustomToolbarKey
 import com.getbeamlink.ui.DeviceListScreen
@@ -300,6 +303,26 @@ class MainActivity : AppCompatActivity() {
         if (level >= TRIM_MEMORY_UI_HIDDEN) TerminalHub.repository.releaseDecodedImages()
     }
 
+    // Resumed is "someone is looking": agent alerts stay inside the app from here to onPause (AgentPopups).
+    override fun onResume() {
+        super.onResume()
+        AgentPopups.appInFront = true
+    }
+
+    override fun onPause() {
+        AgentPopups.appInFront = false
+        super.onPause()
+    }
+
+    /** The name of the Mac with [fingerprint] when it is not the one this phone is attached to. */
+    private fun otherMacName(fingerprint: String?): String? {
+        if (fingerprint == null) return null
+        val id = PushPayload.fingerprintId(fingerprint)
+        if (TerminalHub.repository.state.value.hostFingerprint?.let(PushPayload::fingerprintId) == id) return null
+        return DeviceStorage(this).getDevices().firstOrNull { PushPayload.fingerprintId(it.fingerprint) == id }
+            ?.let { it.alias ?: it.deviceName }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         phoneScreenPixels = measureScreenPixels(this)
@@ -362,6 +385,12 @@ class MainActivity : AppCompatActivity() {
                 ) {
                     BeamLinkApp(
                         debugAutoconnectEndpoint = debugAutoconnectEndpoint,
+                    )
+                    AgentPopupHost(
+                        // The same route as a tapped system notification.
+                        onOpen = { SessionOpenRequests.post(it.terminalId, it.macFingerprint) },
+                        otherMacName = { popup -> otherMacName(popup.macFingerprint) },
+                        modifier = Modifier.align(Alignment.TopCenter),
                     )
                 }
             }

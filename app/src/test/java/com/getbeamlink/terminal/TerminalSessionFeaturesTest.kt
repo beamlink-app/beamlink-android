@@ -628,6 +628,28 @@ class TerminalSessionFeaturesTest {
         repository.detach()
     }
 
+    /** Android 15 and older hand back to the focused view as a key. */
+    @Test
+    fun backFromAFocusedTerminalIsNotTypedIntoIt() {
+        val repository = connectedRepository()
+        showSession(repository, "w5")
+        compose.waitForIdle()
+        val view = findTerminalView()
+        val typed = sent("terminal.input").size
+        compose.runOnUiThread {
+            view.requestFocus()
+            listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP).forEach { action ->
+                val key = android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_BACK)
+                assertEquals("before the keyboard sees it", false, view.onKeyPreIme(key.keyCode, key))
+                val taken = if (action == android.view.KeyEvent.ACTION_DOWN) view.onKeyDown(key.keyCode, key) else view.onKeyUp(key.keyCode, key)
+                assertEquals("left for the app to leave the session", false, taken)
+            }
+        }
+        compose.mainClock.advanceTimeBy(300)
+        assertEquals(typed, sent("terminal.input").size)
+        repository.detach()
+    }
+
     private fun countViews(view: android.view.View): Int {
         var count = if (view is TerminalView) 1 else 0
         if (view is android.view.ViewGroup) for (i in 0 until view.childCount) count += countViews(view.getChildAt(i))

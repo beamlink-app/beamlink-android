@@ -101,6 +101,7 @@ class TerminalNotifications(private val context: Context) {
      * 영향 범위 - 에이전트 상태 알림만. 시험 알림·프로그램 알림은 건드리지 않는다.
      */
     fun cancel(terminalId: String, macFingerprint: String, upTo: Long? = null) {
+        AgentPopups.dismiss(terminalId, macFingerprint, upTo)
         val manager = manager ?: return
         val active = manager.activeNotifications.orEmpty().toList()
         val gone = active.filter { shown ->
@@ -116,6 +117,16 @@ class TerminalNotifications(private val context: Context) {
         }
     }
 
+    /*
+     * 앱을 보고 있을 때의 알림
+     *
+     * 변경 전 정책 - 앱을 보고 있어도 시스템 알림을 띄웠다. 작업 종료는 알림창에만 쌓여 보고 있으면 알기 어려웠다.
+     * 변경 후 정책 - 앱이 앞에 있으면 시스템 알림 없이 앱 안 팝업만 띄운다([AgentPopups]). 앱이 뒤에 있거나 화면이 꺼져
+     *   있으면 예전처럼 시스템 알림이다.
+     * 변경 이유 - 앱을 보는 동안 시스템 알림과 앱이 겹치지 않고, 누르면 그 세션으로 바로 가야 한다.
+     * 영향 범위 - 에이전트의 입력 필요·작업 종료. 팝업은 알림 권한이 없어도 뜬다. 시험 알림과 Mac 의 프로그램이 띄운
+     *   알림은 그대로 시스템 알림이다.
+     */
     /** Posts (or replaces) the alert for one session; push alerts land here too. [at]: when the Mac raised it. */
     fun show(
         terminalId: String,
@@ -125,6 +136,10 @@ class TerminalNotifications(private val context: Context) {
         macFingerprint: String?,
         at: Long? = null,
     ) {
+        if (AgentPopups.appInFront) {
+            if (bodyFor(status) != null) AgentPopups.show(terminalId, macFingerprint, agentName(agent), displayName, status, at)
+            return
+        }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -154,8 +169,9 @@ class TerminalNotifications(private val context: Context) {
         manager?.notify(tag, NOTIFICATION_ID, notification)
     }
 
-    /** The same alert for this session is already up (posted within [withinMs]). */
+    /** The same alert for this session is already up, or was shown inside the app (within [withinMs]). */
     fun isShowing(terminalId: String, macFingerprint: String?, status: AgentStatus, withinMs: Long): Boolean {
+        if (AgentPopups.wasShown(terminalId, macFingerprint, status, withinMs)) return true
         val tag = tag(terminalId, macFingerprint)
         if (bodyFor(status) == null) return false
         // The channel tells the state apart; the text depends on the language it was posted in.

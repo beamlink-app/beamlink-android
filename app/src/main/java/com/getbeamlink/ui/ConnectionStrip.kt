@@ -158,7 +158,7 @@ fun ConnectionStrip(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        HorizontalDivider()
+        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
     }
 }
 

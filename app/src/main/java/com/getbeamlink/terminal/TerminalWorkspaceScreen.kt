@@ -1606,7 +1606,7 @@ private fun AgentStatus.label(): String = when (this) {
 }
 
 @Composable
-private fun StatusDot(status: AgentStatus) {
+internal fun StatusDot(status: AgentStatus) {
     val color = when (status) {
         AgentStatus.BLOCKED -> StatusBlockedColor
         AgentStatus.WORKING -> StatusWorkingColor
@@ -3678,7 +3678,17 @@ private class BeamLinkTerminalViewClient(
         history?.loadOlder()
     }
 
-    override fun shouldBackButtonBeMappedToEscape(): Boolean = true
+    /*
+     * 터미널에서 뒤로 가기
+     *
+     * 변경 전 정책 - Android 15 이하에서는 터미널을 한 번 누른 뒤의 뒤로 가기를 ESC 로 Mac 에 보냈다. 키보드도 내려가지
+     *   않고 목록으로 나갈 수도 없었다.
+     * 변경 후 정책 - 보내지 않는다. 키보드가 떠 있으면 키보드를 내리고, 아니면 목록으로 간다.
+     * 변경 이유 - 뒤로 가기는 어느 버전에서나 나가는 동작이어야 한다. ESC 는 키 바에 있다.
+     * 영향 범위 - Android 15 이하. 그 뒤 버전은 뒤로 가기를 키로 전달하지 않아 원래 이렇게 됐다. 글자 선택과 이전
+     *   기록에서 먼저 빠져나오는 것은 그대로다.
+     */
+    override fun shouldBackButtonBeMappedToEscape(): Boolean = false
 
     // Samsung keyboards are documented in the vendored TerminalView as failing
     // to reset their internal state under InputType.TYPE_NULL, which is what
