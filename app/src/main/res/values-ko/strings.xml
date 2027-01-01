@@ -379,6 +379,9 @@
     <string name="upload_done_named">%1$s 업로드 완료</string>
     <string name="upload_failed">업로드 실패</string>
     <string name="upload_failed_named">%1$s 업로드 실패</string>
+    <string name="upload_too_large">%1$dMB 이하 파일만 올릴 수 있습니다.</string>
+    <string name="upload_not_connected">Mac에 연결되어 있지 않습니다.</string>
+    <string name="upload_update_mac">이 Mac의 BeamLink를 업데이트하면 터미널에 업로드할 수 있습니다.</string>
     <string name="upload_request_failed">업로드 요청 실패</string>
     <string name="transfer_canceled">취소됨</string>
     <string name="transfer_canceled_named">%1$s 취소됨</string>

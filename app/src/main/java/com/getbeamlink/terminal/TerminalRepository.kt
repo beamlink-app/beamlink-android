@@ -1137,12 +1137,14 @@ class TerminalRepository(
         return buildList { for (index in 0 until result.length()) result.optString(index).takeIf { it.isNotBlank() }?.let(::add) }
     }
 
-    suspend fun terminalUploadBegin(terminalId: String, directory: String, name: String, totalBytes: Long): String =
+    /** Without a [directory] the Mac keeps the file outside the project (an older app refuses: INVALID_REQUEST). */
+    suspend fun terminalUploadBegin(terminalId: String, directory: String?, name: String, totalBytes: Long): String =
         command(
             "terminal.file.upload.begin",
             JSONObject()
                 .put("terminalId", terminalId)
                 .put("uploadID", UUID.randomUUID().toString())
+                // A null value leaves the key out.
                 .put("directory", directory)
                 .put("name", name)
                 .put("totalBytes", totalBytes),
@@ -1158,12 +1160,12 @@ class TerminalRepository(
         )
     }
 
-    suspend fun terminalUploadFinish(terminalId: String, uploadId: String) {
+    /** Returns where the file is on the Mac. */
+    suspend fun terminalUploadFinish(terminalId: String, uploadId: String): String =
         command(
             "terminal.file.upload.finish",
             JSONObject().put("terminalId", terminalId).put("uploadID", uploadId),
-        )
-    }
+        ).optString("path")
 
     suspend fun terminalUploadAbort(terminalId: String, uploadId: String) {
         runCatching {

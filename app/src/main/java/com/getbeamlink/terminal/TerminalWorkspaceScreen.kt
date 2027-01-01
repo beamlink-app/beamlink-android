@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Source
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Keyboard
@@ -343,6 +344,8 @@ fun TerminalWorkspaceScreen(
      * 영향 범위 - 알림 탭 처리만. 키보드는 예전처럼 자동으로 올리지 않는다(세션 화면 정책).
      */
     val requestScope = rememberCoroutineScope()
+    val hubsNow by rememberUpdatedState(hubs)
+    val uploads = remember { TerminalUploads(hubContext, requestScope) { mac -> hubsNow.firstOrNull { it.key == mac }?.mac?.repository } }
     // One list read per tap and connection: a read that keeps failing must not loop.
     var listReadFor by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     val requestHub = openRequest?.macFingerprint?.let { mac -> hubs.firstOrNull { it.key == mac.uppercase() } } ?: main
@@ -469,6 +472,9 @@ fun TerminalWorkspaceScreen(
                         }
                     },
                     onCloseTab = { info -> closingTab = info },
+                    upload = uploads.current(selectedHub.key, sel.id),
+                    onUpload = { files -> uploads.start(selectedHub.key, sel.id, files) },
+                    onCancelUpload = { uploads.cancel(selectedHub.key, sel.id) },
                 )
                 }
             }
@@ -2031,7 +2037,15 @@ private fun TerminalSessionScreen(
     onNewTab: () -> Unit = {},
     /** Ask to close a tab's session (the parent confirms and picks the next tab). */
     onCloseTab: (TerminalInfo) -> Unit = {},
+    /** The file on its way into this terminal (TerminalUploads). */
+    upload: com.getbeamlink.DownloadProgress? = null,
+    onUpload: (List<android.net.Uri>) -> Unit = {},
+    onCancelUpload: () -> Unit = {},
 ) {
+    val uploadPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
+        onUpload,
+    )
     val scope = rememberCoroutineScope()
     val transportState by repository.state.collectAsState()
     var attachError by remember { mutableStateOf<String?>(null) }
@@ -2677,6 +2691,15 @@ private fun TerminalSessionScreen(
                                 },
                             )
                             androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(stringResource(R.string.upload)) },
+                                leadingIcon = { Icon(Icons.Filled.Upload, contentDescription = null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    hideKeyboard()
+                                    uploadPicker.launch(arrayOf("*/*"))
+                                },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(stringResource(R.string.worktrees)) },
                                 leadingIcon = { Icon(Icons.Filled.AccountTree, contentDescription = null) },
                                 onClick = {
@@ -2765,10 +2788,13 @@ private fun TerminalSessionScreen(
                     },
                 )
             }
-            // Hold the grid before the bar's layout pass shrinks the terminal, and keep the
+            upload?.let { file ->
+                androidx.compose.material3.Surface(tonalElevation = 3.dp) { com.getbeamlink.DownloadRow(file, onCancelUpload) }
+            }
+            // Hold the grid before a bar's layout pass shrinks the terminal, and keep the
             // snapshot open while find is (scrolling to its bottom must not leave it).
             SideEffect {
-                terminalView?.setHoldRowsOnShrink(findOpen)
+                terminalView?.setHoldRowsOnShrink(findOpen || upload != null)
                 terminalView?.setHistoryPinned(findOpen)
             }
             Box(

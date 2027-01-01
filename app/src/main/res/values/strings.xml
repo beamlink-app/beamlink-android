@@ -381,6 +381,9 @@
     <string name="upload_done_named">Uploaded %1$s</string>
     <string name="upload_failed">Upload failed</string>
     <string name="upload_failed_named">Couldn\'t upload %1$s</string>
+    <string name="upload_too_large">Files up to %1$d MB can be uploaded.</string>
+    <string name="upload_not_connected">The Mac is not connected.</string>
+    <string name="upload_update_mac">Update BeamLink on this Mac to upload into a terminal.</string>
     <string name="upload_request_failed">Couldn\'t request the upload</string>
     <string name="transfer_canceled">Canceled</string>
     <string name="transfer_canceled_named">Canceled %1$s</string>
