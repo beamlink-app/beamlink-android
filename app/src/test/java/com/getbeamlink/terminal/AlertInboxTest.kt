@@ -215,7 +215,7 @@ class AlertInboxTest {
     }
 
     @Test
-    fun openingTheListReadsThemAndNewOnesJoinItWithoutAPopup() {
+    fun onlyThePressedSessionIsReadAndNewOnesJoinTheListWithoutAPopup() {
         val opened = mutableListOf<String>()
         add("first")
         add("second", mac = "CC:DD")
@@ -229,8 +229,8 @@ class AlertInboxTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("Mini", substring = true).assertIsDisplayed()
-        assertFalse(entries().any { it.unread })
-        compose.onNodeWithContentDescription(context.getString(R.string.alerts)).assertIsDisplayed()
+        assertTrue("opening the list reads nothing", entries().all { it.unread })
+        compose.onNodeWithContentDescription(context.getString(R.string.alerts) + ", " + context.getString(R.string.alerts_unread, 2)).assertIsDisplayed()
 
         AgentPopups.appInFront = true
         compose.runOnIdle { changed("third", AgentStatus.BLOCKED) }
@@ -238,6 +238,7 @@ class AlertInboxTest {
         assertNull(AgentPopups.current.value)
         compose.onNodeWithText("third").assertIsDisplayed().performClick()
         assertEquals(listOf("third"), opened)
+        assertEquals(listOf("second", "first"), entries().filter { it.unread }.map { it.name })
 
         compose.onNodeWithText("second").performTouchInput { swipeLeft() }
         compose.waitUntil(5_000) { names() == listOf("third", "first") }
@@ -254,8 +255,11 @@ class AlertInboxTest {
         add("w6")
         compose.waitForIdle()
         compose.onNodeWithText("2", useUnmergedTree = true).assertExists()
-        AlertInbox.markAllRead(context)
+        AlertInbox.markSeen(context, "w5", "AA:BB")
         compose.waitForIdle()
-        assertEquals(0, compose.onAllNodesWithText("2", useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.onNodeWithText("1", useUnmergedTree = true).assertExists()
+        AlertInbox.markSeen(context, "w6", "AA:BB")
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithText("1", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 }

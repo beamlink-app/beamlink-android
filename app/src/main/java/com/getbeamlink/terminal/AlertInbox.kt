@@ -14,8 +14,8 @@ import org.json.JSONObject
  * 변경 전 정책 - 알림은 어디에도 남지 않았다. 앱 안 팝업을 놓치거나 시스템 알림을 지우면 무슨 일이 있었는지 알 수
  *   없었다.
  * 변경 후 정책 - 에이전트의 입력 필요·작업 종료를 띄울 때마다 폰에 적어 둔다. 앱이 꺼져 있을 때 온 푸시도, 알림 권한이
- *   없을 때도 적는다. 최근 100개, 7일까지 둔다. 그 세션을 폰이나 Mac 에서 보거나 알림함을 열면 읽은 것이 된다. 폰에서
- *   Mac 을 지우면 그 Mac 의 것도 지운다.
+ *   없을 때도 적는다. 최근 100개, 7일까지 둔다. 그 세션을 폰이나 Mac 에서 보거나 목록에서 누르면 그 세션의 것이 읽은 것이
+ *   된다. 목록을 여는 것만으로는 그대로다. 폰에서 Mac 을 지우면 그 Mac 의 것도 지운다.
  * 변경 이유 - 워크스페이스에서 지난 알림을 모아 보고 그 세션으로 바로 가야 한다.
  * 영향 범위 - 워크스페이스 상단의 알림 단추와 시트. 알림을 띄우는 조건과 모양은 그대로다. 시험 알림과 Mac 의 프로그램이
  *   띄운 알림은 세션이 없어 적지 않는다.
@@ -82,8 +82,6 @@ object AlertInbox {
             if (it.unread && it.isOf(terminalId, macFingerprint) && !later) it.copy(unread = false) else it
         }
     }
-
-    fun markAllRead(context: Context) = change(context) { before -> before.map { if (it.unread) it.copy(unread = false) else it } }
 
     fun remove(context: Context, id: Long) = change(context) { before -> before.filter { it.id != id } }
 

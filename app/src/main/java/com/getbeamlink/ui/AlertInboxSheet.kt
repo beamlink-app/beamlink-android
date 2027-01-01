@@ -33,9 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
@@ -76,7 +74,7 @@ internal fun AlertInboxButton(onClick: () -> Unit) {
     }
 }
 
-/** 지난 에이전트 알림([AlertInbox]). 누르면 그 세션을 열고, 옆으로 밀면 그 알림만 지운다. 여는 순간 모두 읽은 것이 된다. */
+/** 지난 에이전트 알림([AlertInbox]). 누르면 그 세션을 열고, 옆으로 밀면 그 알림만 지운다. 목록을 여는 것만으로는 읽은 것이 되지 않는다. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AlertInboxSheet(
@@ -94,14 +92,6 @@ internal fun AlertInboxSheet(
 internal fun AlertInboxContent(macName: (String?) -> String?, onOpen: (AlertInbox.Entry) -> Unit) {
     val context = LocalContext.current
     val entries by remember { AlertInbox.entries(context) }.collectAsState()
-    // What was news when the list opened, or came while it is open, stays marked until it closes.
-    var fresh by remember { mutableStateOf(emptySet<Long>()) }
-    LaunchedEffect(entries) {
-        val unread = entries.filter { it.unread }.map { it.id }
-        if (unread.isEmpty()) return@LaunchedEffect
-        fresh = fresh + unread
-        AlertInbox.markAllRead(context)
-    }
     DisposableEffect(Unit) {
         AgentPopups.listOpen = true
         onDispose { AgentPopups.listOpen = false }
@@ -129,9 +119,13 @@ internal fun AlertInboxContent(macName: (String?) -> String?, onOpen: (AlertInbo
             items(entries, key = { it.id }) { entry ->
                 AlertRow(
                     entry = entry,
-                    isNew = entry.unread || entry.id in fresh,
+                    isNew = entry.unread,
                     macName = macName(entry.macFingerprint),
-                    onOpen = { onOpen(entry) },
+                    onOpen = {
+                        // Read even when the session is over and cannot be opened.
+                        AlertInbox.markSeen(context, entry.terminalId, entry.macFingerprint.orEmpty())
+                        onOpen(entry)
+                    },
                     onRemove = { AlertInbox.remove(context, entry.id) },
                 )
             }
