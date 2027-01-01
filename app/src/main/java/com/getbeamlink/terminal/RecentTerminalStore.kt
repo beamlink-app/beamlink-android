@@ -6,8 +6,8 @@ import android.content.Context
  * Mac 마다 최근에 연 세션 id(새것부터). 워크스페이스 맨 위의 이어하기 카드가 쓴다.
  *
  * [LastTerminalStore] 는 앱을 다시 열 때 갈 화면이라 목록으로 나오면 세션을 비운다. 여기는 목록에서도 남는다. 세션
- * id 는 Mac 마다 따로라 서로 겹칠 수 있어 Mac 별로 나눠 둔다. 여러 개를 두는 것은 마지막 세션이 끝나면 그 전에 쓰던
- * 세션을 보이기 위해서다.
+ * id 는 Mac 마다 따로라 서로 겹칠 수 있어 Mac 별로 나눠 둔다. 카드가 보이는 수보다 많이 두는 것은 끝난 세션이 있으면
+ * 그 전에 쓰던 세션을 보이기 위해서다.
  */
 object RecentTerminalStore {
     private const val PREFS = "beamlink_recent_terminals"

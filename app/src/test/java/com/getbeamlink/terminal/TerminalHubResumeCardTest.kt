@@ -86,19 +86,29 @@ class TerminalHubResumeCardTest {
     private fun sessionShown() =
         compose.onAllNodesWithContentDescription(app.getString(R.string.session_switch)).fetchSemanticsNodes().isNotEmpty()
 
-    @Test
-    fun theCardShowsTheSessionLastUsedAndOpensIt() {
-        RecentTerminalStore.opened(app, "AA:BB", "w5")
-        RecentTerminalStore.opened(app, "AA:BB", "w6")
-        val repository = show("aa:bb", mapOf("w5" to "api", "w6" to "web"))
+    /** Names on the card from top to bottom: the rows between its label and the next title. */
+    private fun onCard(vararg names: String): List<String> {
+        val from = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.bottom
+        val to = compose.onAllNodesWithText(app.getString(R.string.project_add)).fetchSemanticsNodes().first().boundsInRoot.top
+        return names.flatMap { name ->
+            compose.onAllNodesWithText(name).fetchSemanticsNodes().map { it.boundsInRoot.top }.filter { it in from..to }.map { it to name }
+        }.sortedBy { it.first }.map { it.second }
+    }
 
-        compose.onNode(hasText(label) and hasText("web")).assertIsDisplayed().performClick()
+    @Test
+    fun theCardShowsTheLastThreeSessionsNewestFirstAndOpensThem() {
+        listOf("w5", "w6", "w7", "w8").forEach { RecentTerminalStore.opened(app, "AA:BB", it) }
+        val repository = show("aa:bb", mapOf("w5" to "api", "w6" to "web", "w7" to "docs", "w8" to "db"))
+
+        assertEquals(listOf("db", "docs", "web"), onCard("api", "web", "docs", "db"))
+        compose.onAllNodesWithText("docs")[0].performClick()
         compose.waitUntil(5_000) { sessionShown() }
+        assertEquals("w7", RecentTerminalStore.load(app, "AA:BB").first())
         repository.detach()
     }
 
     @Test
-    fun openingAnotherSessionMovesTheCardToIt() {
+    fun openingAnotherSessionPutsItFirst() {
         RecentTerminalStore.opened(app, "AA:BB", "w6")
         val repository = show("AA:BB", mapOf("w5" to "api", "w6" to "web"))
 
@@ -106,7 +116,7 @@ class TerminalHubResumeCardTest {
         compose.waitUntil(5_000) { sessionShown() }
         compose.runOnIdle { dispatcher.onBackPressed() }
         compose.waitUntil(5_000) { !sessionShown() }
-        compose.onNode(hasText(label) and hasText("api")).assertIsDisplayed()
+        assertEquals(listOf("api", "web"), onCard("api", "web"))
         assertEquals(listOf("w5", "w6"), RecentTerminalStore.load(app, "AA:BB"))
         repository.detach()
     }
@@ -115,7 +125,7 @@ class TerminalHubResumeCardTest {
     fun anEndedSessionGivesWayToTheOneBefore() {
         listOf("w5", "w9").forEach { RecentTerminalStore.opened(app, "AA:BB", it) }
         val repository = show("AA:BB", mapOf("w5" to "api", "w6" to "web"))
-        compose.onNode(hasText(label) and hasText("api")).assertIsDisplayed()
+        assertEquals(listOf("api"), onCard("api", "web"))
         repository.detach()
     }
 
@@ -134,13 +144,13 @@ class TerminalHubResumeCardTest {
 
     @Test
     fun sessionsWaitingForAnAnswerAreGatheredOnTop() {
-        RecentTerminalStore.opened(app, "AA:BB", "w5")
+        listOf("w5", "w6").forEach { RecentTerminalStore.opened(app, "AA:BB", it) }
         val repository = show("AA:BB", mapOf("w5" to "api", "w6" to "web", "w7" to "docs"), waiting = setOf("w5", "w7"))
 
-        // "api" waits too, but the card above already shows it.
-        compose.onNodeWithText(waitingTitle(1)).assertIsDisplayed()
-        assertEquals("once on top, once in its place", 2, count("docs"))
-        assertEquals(1, count("web"))
+        // "api" was used lately, but it waits for an answer: it is listed with the others that do, not above them.
+        compose.onNodeWithText(waitingTitle(2)).assertIsDisplayed()
+        assertEquals(listOf("web", "api", "docs"), onCard("api", "web", "docs"))
+        assertEquals("once on top, once in its place", listOf(2, 2, 2), listOf("api", "web", "docs").map(::count))
         compose.onAllNodesWithText("docs")[0].performClick()
         compose.waitUntil(5_000) { sessionShown() }
         assertEquals("w7", RecentTerminalStore.load(app, "AA:BB").first())
@@ -148,9 +158,18 @@ class TerminalHubResumeCardTest {
     }
 
     @Test
-    fun withNothingElseWaitingThereIsNoTitleForIt() {
+    fun eachPartIsThereOnlyWhenItHasSomething() {
         RecentTerminalStore.opened(app, "AA:BB", "w5")
-        val repository = show("AA:BB", mapOf("w5" to "api", "w6" to "web"), waiting = setOf("w5"))
+        val waiting = show("AA:BB", mapOf("w5" to "api", "w6" to "web"), waiting = setOf("w5"))
+        assertEquals(0, cardCount())
+        assertEquals(1, count(waitingTitle(1)))
+        waiting.detach()
+    }
+
+    @Test
+    fun withNothingWaitingThereIsNoTitleForIt() {
+        RecentTerminalStore.opened(app, "AA:BB", "w5")
+        val repository = show("AA:BB", mapOf("w5" to "api", "w6" to "web"))
         assertEquals(1, cardCount())
         assertEquals(0, count(waitingTitle(0)) + count(waitingTitle(1)))
         repository.detach()

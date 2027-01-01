@@ -382,7 +382,7 @@ fun TerminalWorkspaceScreen(
                 TerminalHubScreen(
                     repository = repository,
                     state = hubState,
-                    resume = recentIds.firstNotNullOfOrNull { id -> hubState.terminals.firstOrNull { it.id == id } },
+                    recents = recentIds.mapNotNull { id -> hubState.terminals.firstOrNull { it.id == id } },
                     hubListState = hubListState,
                     collapsedProjects = collapsedProjects,
                     onToggleProject = { path ->
@@ -465,8 +465,8 @@ fun TerminalWorkspaceScreen(
 private fun TerminalHubScreen(
     repository: TerminalRepository,
     state: TerminalRepository.HubState,
-    /** 마지막에 쓰던 세션. 없으면 이어하기 카드를 그리지 않는다. */
-    resume: TerminalInfo?,
+    /** 최근에 쓰던 세션(새것부터). 이어하기 카드가 앞의 몇 개를 보인다. */
+    recents: List<TerminalInfo>,
     /** AnimatedContent 밖에서 들어와 세션 왕복에도 유지되는 목록 스크롤 상태. */
     hubListState: LazyListState,
     collapsedProjects: Set<String>,
@@ -730,17 +730,19 @@ private fun TerminalHubScreen(
                      * 이어하기 카드
                      *
                      * 변경 전 정책 - 목록은 프로젝트부터 시작해, 쓰던 세션으로 돌아가려면 속한 프로젝트에서 찾아야 했다.
-                     * 변경 후 정책 - 이 Mac 에서 마지막에 쓰던 세션을 맨 위 카드로 한 번 더 보인다. 그 세션이 끝났으면
-                     *   그 전에 쓰던 세션, 없으면 카드도 없다. 누르기와 길게 누르기는 아래 세션 줄과 같다.
-                     * 변경 이유 - 워크스페이스가 첫 화면이라, 하던 일로 한 번에 돌아갈 수 있어야 한다.
+                     * 변경 후 정책 - 이 Mac 에서 최근에 쓰던 세션을 맨 위 카드에 [RESUME_COUNT] 개까지 새것부터 한 번 더 보인다.
+                     *   끝난 세션은 빠지고 그 전에 쓰던 세션이 들어온다. 답을 기다리는 세션은 바로 밑 입력 필요 목록에만 둔다.
+                     *   보일 것이 없으면 카드도 없다. 누르기와 길게 누르기는 아래 세션 줄과 같다.
+                     * 변경 이유 - 워크스페이스가 첫 화면이라, 하던 일들로 한 번에 돌아갈 수 있어야 한다.
                      * 영향 범위 - 목록 맨 위 한 칸. 프로젝트와 세션의 묶음과 순서는 그대로다.
                      */
+                    val resume = recents.filter { it.status != AgentStatus.BLOCKED }.take(RESUME_COUNT)
                     item(key = "resume") {
                         Column {
                             // Never empty: the list keeps its place by the first visible item, so a card that
                             // arrives above it later would land out of sight.
                             Spacer(Modifier.height(1.dp))
-                            if (resume != null) ResumeCard(resume, onSelect) { rowActionsFor = it }
+                            if (resume.isNotEmpty()) ResumeCard(resume, onSelect) { rowActionsFor = it }
                         }
                     }
                     /*
@@ -748,12 +750,12 @@ private fun TerminalHubScreen(
                      *
                      * 변경 전 정책 - 답을 기다리는 세션은 속한 프로젝트 안에서만 앞쪽에 보였다. 접어 둔 프로젝트나 아래쪽
                      *   프로젝트에 있으면 펼치고 내려야 알 수 있었다.
-                     * 변경 후 정책 - 답을 기다리는 세션을 프로젝트와 상관없이 위에 모아 한 번 더 보인다. 이어하기 카드에 이미
-                     *   나온 세션은 뺀다. 없으면 제목도 없다.
+                     * 변경 후 정책 - 답을 기다리는 세션을 프로젝트와 상관없이 위에 모두 모아 한 번 더 보인다. 최근에 쓰던
+                     *   세션이라도 이어하기가 아니라 여기에 둔다. 없으면 제목도 없다.
                      * 변경 이유 - 첫 화면에서 지금 답해야 할 것이 바로 보여야 한다.
                      * 영향 범위 - 이어하기 카드와 프로젝트 사이. 프로젝트 안의 줄과 순서는 그대로다.
                      */
-                    val needsInput = state.terminals.filter { it.status == AgentStatus.BLOCKED && it.id != resume?.id }
+                    val needsInput = state.terminals.filter { it.status == AgentStatus.BLOCKED }
                     if (needsInput.isNotEmpty()) {
                         item(key = "needs-input") {
                             NeedsInputCard(needsInput, onSelect) { rowActionsFor = it }
@@ -1052,15 +1054,14 @@ private fun hubCardColors() = CardDefaults.cardColors(
     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
 )
 
-/** 이어하기 카드: 프로젝트 카드와 같은 모양에 세션 줄 하나. 카드 전체가 눌린다. */
+/** 이어하기 카드가 보이는 최근 세션 수. 더 많으면 프로젝트가 첫 화면 밖으로 밀린다. */
+private const val RESUME_COUNT = 3
+
+/** 이어하기 카드: 프로젝트 카드와 같은 모양에 최근 세션 줄들. */
 @Composable
-private fun ResumeCard(info: TerminalInfo, onSelect: (String) -> Unit, onLongSelect: (TerminalInfo) -> Unit) {
+private fun ResumeCard(terminals: List<TerminalInfo>, onSelect: (String) -> Unit, onLongSelect: (TerminalInfo) -> Unit) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp, bottom = 4.dp)
-            .clip(HubCardShape)
-            .selectableCard(onClick = { onSelect(info.id) }, onLongClick = { onLongSelect(info) }),
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
         shape = HubCardShape,
         colors = hubCardColors(),
     ) {
@@ -1071,7 +1072,7 @@ private fun ResumeCard(info: TerminalInfo, onSelect: (String) -> Unit, onLongSel
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 6.dp, top = 2.dp),
             )
-            TerminalRowContent(info)
+            terminals.forEach { TerminalRow(it, indent = 0.dp, onSelect = onSelect, onLongSelect = onLongSelect) }
         }
     }
 }
@@ -1537,7 +1538,7 @@ private fun TerminalRow(
     }
 }
 
-/** 세션 줄의 내용: 상태 점, 제목, 작업 경로, 실행 중인 프로그램. 이어하기 카드도 같은 내용을 보인다. */
+/** 세션 줄의 내용: 상태 점, 제목, 작업 경로, 실행 중인 프로그램. */
 @Composable
 private fun TerminalRowContent(info: TerminalInfo) {
     Row(Modifier.padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
