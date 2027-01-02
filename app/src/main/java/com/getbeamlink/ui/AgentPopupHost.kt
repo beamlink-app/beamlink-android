@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /** How long a popup stays when nobody touches it. */
-private const val POPUP_SHOW_MS = 6_000L
+private const val POPUP_SHOW_MS = 10_000L
 
 /**
  * 앱 위쪽에 뜨는 에이전트 알림([AgentPopups]). 어느 화면 위에나 뜬다. 누르면 그 세션을 열고, 옆이나 위로 밀면 팝업만

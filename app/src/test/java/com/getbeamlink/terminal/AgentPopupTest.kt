@@ -216,9 +216,9 @@ class AgentPopupTest {
         show()
         compose.mainClock.advanceTimeBy(100)
         changed("w5", AgentStatus.DONE)
-        compose.mainClock.advanceTimeBy(4_000)
+        compose.mainClock.advanceTimeBy(9_000)
         compose.onNodeWithText("api").assertIsDisplayed()
-        compose.mainClock.advanceTimeBy(4_000)
+        compose.mainClock.advanceTimeBy(3_000)
         assertNull(AgentPopups.current.value)
         assertEquals(0, compose.onAllNodesWithText("api").fetchSemanticsNodes().size)
     }
