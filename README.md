@@ -11,6 +11,38 @@ The phone connects straight to the Mac over QUIC, on the same network or over
 Tailscale. There is no account and no screen relay. Only agent alerts go through
 a push service, and their content is encrypted for the phone.
 
+<p>
+  <img src="docs/screenshots/screen.webp" width="200" alt="The Mac's screen on the phone, with an editor and a terminal">
+  <img src="docs/screenshots/workspace.webp" width="200" alt="The workspace: recent terminals, an agent waiting for an answer and the projects of a Mac">
+  <img src="docs/screenshots/terminal.webp" width="200" alt="A terminal session of the Mac on the phone">
+  <img src="docs/screenshots/alerts.webp" width="200" alt="The list of past agent alerts">
+</p>
+
+## What you can do
+
+**Screen control**
+
+- View the Mac's screen in the shape of your phone, up to 1440p and 120 fps on
+  phones that support it.
+- Tap, drag, scroll and zoom; type in any language, and add your own keys to the
+  toolbar.
+- Hide the work from the Mac's own monitors, hear its sound, browse its files,
+  and wake or lock it.
+
+**Terminals and coding agents**
+
+- The app opens in the workspace: the terminals of every Mac you added, on one
+  screen. Recent terminals and agents waiting for an answer come first.
+- Sessions run on the Mac and keep running when the phone disconnects.
+- Get an alert when an agent such as Claude Code or Codex finishes or needs an
+  answer. Past alerts stay in a list for seven days.
+- See the subagents of Claude Code and XITA sessions.
+- Send photos and files from the phone into a terminal; their paths go into the
+  prompt.
+
+Subagents and sending files into a terminal need the Mac app 0.12.0-beta.77 or
+later.
+
 ## Install
 
 Get it on
@@ -60,8 +92,8 @@ Release signing is read from `keystore.properties` (`storeFile`,
 
 ## Support
 
-BeamLink is free. If it helps you, you can
-[sponsor its development](https://github.com/sponsors/wjchoi87).
+Every feature is free. If BeamLink helps you, you can sponsor its development in
+the app's settings or on [GitHub](https://github.com/sponsors/wjchoi87).
 
 ## License
 
