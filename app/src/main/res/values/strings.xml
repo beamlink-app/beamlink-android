@@ -114,6 +114,13 @@
     <string name="settings_version">Version</string>
     <string name="settings_contact">Contact</string>
     <string name="settings_contact_desc">Bugs, feature ideas, help</string>
+    <string name="sponsor_title">Sponsor BeamLink</string>
+    <string name="sponsor_subtitle">Every feature is free and stays free. If BeamLink helps you, you can support its development.</string>
+    <string name="sponsor_action">Sponsor development</string>
+    <string name="sponsor_price">%1$s · paid once through Google Play</string>
+    <string name="sponsor_thanks">Thank you for your support!</string>
+    <string name="sponsor_pending">Google Play will finish this once the payment is confirmed.</string>
+    <string name="sponsor_failed">The payment did not go through.</string>
 
     <!-- Settings screen: performance -->
     <string name="perf_mode_fast">Fast</string>

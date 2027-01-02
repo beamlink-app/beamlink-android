@@ -185,6 +185,8 @@ dependencies {
     implementation("androidx.camera:camera-view:$cameraXVersion")
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("com.google.zxing:core:3.5.3")
+    // Sponsoring in settings (billing/Sponsor.kt).
+    implementation("com.android.billingclient:billing:8.3.0")
     // Agent alerts while the app is closed. Messaging only — no Analytics.
     implementation(platform("com.google.firebase:firebase-bom:34.19.0"))
     implementation("com.google.firebase:firebase-messaging")

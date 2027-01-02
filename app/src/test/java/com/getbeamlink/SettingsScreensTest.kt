@@ -67,6 +67,7 @@ class SettingsScreensTest {
             text(R.string.settings_app_info), text(R.string.settings_legal),
         ).map { tops(it).single() }
         assertEquals(order.sorted(), order)
+        assertEquals("nothing to buy while Play does not offer it", 0, tops(text(R.string.sponsor_action)).size)
         assertEquals("on the page of their own", emptyList<String>(), screenOnly.map(::text).filter { tops(it).isNotEmpty() })
         listOf(R.string.settings_open_download, R.string.settings_share, R.string.settings_contact, R.string.settings_terms, R.string.settings_privacy)
             .forEach { compose.onNodeWithText(text(it)).assertExists() }
@@ -76,6 +77,19 @@ class SettingsScreensTest {
             .forEach { compose.onNodeWithText(text(it)).performScrollTo().performClick() }
         compose.onNode(isToggleable()).performScrollTo().performClick()
         assertEquals(listOf("toolbar", "screen", "diagnostics", "licenses", "trust Studio true"), calls)
+    }
+
+    @Test
+    fun sponsoringShowsPlaysPriceAndStartsThePayment() {
+        show {
+            SettingsScreen(
+                settings, devices = emptyList(), onSettingsChange = {}, onToggleTrusted = { _, _ -> }, onBack = {},
+                onOpenScreenSettings = {}, onOpenTerminalToolbar = {}, onOpenOpenSource = {}, onOpenDiagnostics = {},
+                sponsorPrice = "₩4,900", onSponsor = { calls += "sponsor" },
+            )
+        }
+        compose.onNodeWithText("₩4,900", substring = true).performScrollTo().performClick()
+        assertEquals(listOf("sponsor"), calls)
     }
 
     @Test

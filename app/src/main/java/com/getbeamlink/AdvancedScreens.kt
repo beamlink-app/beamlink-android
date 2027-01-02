@@ -133,6 +133,9 @@ fun SettingsScreen(
     onOpenTerminalToolbar: () -> Unit,
     onOpenOpenSource: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    /** What sponsoring costs (billing/Sponsor.kt); null while Play does not offer it. */
+    sponsorPrice: String? = null,
+    onSponsor: () -> Unit = {},
 ) {
     val context = LocalContext.current
     Scaffold(
@@ -155,7 +158,7 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(SettingsPagePadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsCardGap),
         ) {
             SectionCard(
                 title = stringResource(R.string.settings_workspace),
@@ -294,6 +297,19 @@ fun SettingsScreen(
                 }
             }
 
+            if (sponsorPrice != null) {
+                SectionCard(
+                    title = stringResource(R.string.sponsor_title),
+                    subtitle = stringResource(R.string.sponsor_subtitle),
+                ) {
+                    SettingsActionRow(
+                        label = stringResource(R.string.sponsor_action),
+                        description = stringResource(R.string.sponsor_price, sponsorPrice),
+                        onClick = onSponsor,
+                    )
+                }
+            }
+
             SectionCard(
                 title = stringResource(R.string.settings_legal),
                 subtitle = stringResource(R.string.settings_legal_desc),
@@ -359,7 +375,7 @@ fun ScreenSettingsScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(SettingsPagePadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsCardGap),
         ) {
             SectionCard(
                 title = stringResource(R.string.perf_mode),
@@ -795,7 +811,8 @@ fun TerminalToolbarSettingsScreen(
 private const val SUPPORT_EMAIL = BeamLinkLinks.SUPPORT_EMAIL
 
 /** Around the cards of the settings and the pages opened from them. */
-private val SettingsPagePadding = PaddingValues(horizontal = 12.dp, vertical = 20.dp)
+private val SettingsPagePadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)
+private val SettingsCardGap = 10.dp
 
 /** A tappable settings row: title, supporting line, and a chevron. */
 @Composable
@@ -861,7 +878,7 @@ fun DiagnosticsScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(SettingsPagePadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsCardGap),
         ) {
             DiagnosticsHeader(snapshot)
             SectionCard(title = stringResource(R.string.diag_connection_stats), subtitle = stringResource(R.string.diag_updated)) {
@@ -945,7 +962,7 @@ fun OpenSourceLicensesScreen(onBack: () -> Unit) {
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(SettingsPagePadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsCardGap),
         ) {
             SectionCard(
                 title = stringResource(R.string.open_source_title),
@@ -1565,7 +1582,7 @@ private fun SectionCard(title: String, subtitle: String, content: @Composable Co
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column {

@@ -114,6 +114,13 @@
     <string name="settings_version">버전</string>
     <string name="settings_contact">문의</string>
     <string name="settings_contact_desc">버그, 기능 제안, 도움말</string>
+    <string name="sponsor_title">BeamLink 후원</string>
+    <string name="sponsor_subtitle">모든 기능은 앞으로도 무료입니다. BeamLink가 도움이 됐다면 개발을 응원해 주세요.</string>
+    <string name="sponsor_action">개발 후원하기</string>
+    <string name="sponsor_price">%1$s · Google Play에서 한 번 결제</string>
+    <string name="sponsor_thanks">후원해 주셔서 고맙습니다!</string>
+    <string name="sponsor_pending">결제가 확인되면 Google Play가 마무리합니다.</string>
+    <string name="sponsor_failed">결제를 완료하지 못했어요.</string>
 
     <!-- Settings screen: performance -->
     <string name="perf_mode_fast">Fast</string>

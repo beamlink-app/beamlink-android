@@ -193,6 +193,8 @@ import com.getbeamlink.performance.PerformanceMetricsCollector
 import com.getbeamlink.model.PairedDevice
 import com.getbeamlink.net.WakeOnLan
 import com.getbeamlink.audio.AudioCodec
+import com.getbeamlink.billing.Sponsor
+import com.getbeamlink.billing.rememberSponsorPrice
 import com.getbeamlink.audio.AudioConfig
 import com.getbeamlink.protocol.ControlMessage
 import com.getbeamlink.protocol.ControlMessageType
@@ -899,6 +901,7 @@ fun BeamLinkApp(
         if (granted) TerminalHub.repositories().forEach { PushRegistration.registerAttached(context, it) }
         else Toast.makeText(context, R.string.notification_permission_off, Toast.LENGTH_LONG).show()
     }
+    LaunchedEffect(Unit) { Sponsor.get(context).finishAtStart() }
     // A Mac was registered, removed or moved.
     LaunchedEffect(devices) { TerminalHub.links?.sync() }
     // Derived: the hub state changes often, this only when the link comes or goes.
@@ -1135,6 +1138,8 @@ fun BeamLinkApp(
                         onOpenTerminalToolbar = { currentRoute = AppRoute.TERMINAL_TOOLBAR.name },
                         onOpenOpenSource = { currentRoute = AppRoute.OPEN_SOURCE.name },
                         onOpenDiagnostics = { openDiagnostics() },
+                        sponsorPrice = rememberSponsorPrice(),
+                        onSponsor = { (context as? Activity)?.let { Sponsor.get(context).launch(it) } },
                     )
                     AppRoute.SCREEN_SETTINGS.name -> ScreenSettingsScreen(
                         settings = appSettings,
