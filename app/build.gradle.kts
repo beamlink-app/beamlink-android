@@ -50,7 +50,7 @@ val hasReleaseSigning = listOf(
  */
 val devBaseVersionCode = 350
 val devBaseVersionName = "0.12.0-beta.39"
-val devReleaseAnchor = "8a4dd73"
+val devReleaseAnchor = "90ec013"
 val isStoreRelease = providers.gradleProperty("beamlinkRelease").getOrElse("0") == "1"
 
 // 설정 캐시 규칙상 configuration 타임 외부 프로세스는 providers.exec로만
